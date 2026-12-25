@@ -19,7 +19,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
  await btn('5G SA').click();await btn('آزمایش و اعمال').click();await btn('اتصال را بررسی کردم، نگه دار').click();
  await btn('بازنشانی NR').click();await btn('آزمایش و اعمال').click();await btn('اتصال را بررسی کردم، نگه دار').click();
  await btn('سلول‌های اطراف').click();await btn('انتخاب').first().click(); assert.equal(await page.locator('input[aria-label="EARFCN:PCI"]').inputValue(),'1500:216');
- await btn('بهینه‌سازی').click();await btn('شروع آزمون').click();await btn('توقف و بازگشت').click();
+ await btn('بهینه‌سازی').click();await page.locator('.xm-auto summary').click();await btn('شروع آزمون').click();await btn('توقف و بازگشت').click();
  assert.deepEqual(errors,[]); console.log('UI OK',width); await page.close();
  }
  }finally{await browser.close();}

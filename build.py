@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as td:
  data=tree(Path('root'))
  data['usr/libexec/x28-manager/radio.so']=(lib.read_bytes(),0o755)
  control=tree(Path('control'))
- name='luci-app-x28-manager';version='0.10.2-1';machine='aarch64_generic'
+ name='luci-app-x28-manager';version='0.11.0-1';machine='aarch64_generic'
  control['control']=(f'''Package: {name}
 Version: {version}
 Architecture: {machine}
@@ -40,7 +40,7 @@ Maintainer: X28 Manager
 License: GPL-2.0-only, OFL-1.1
 Section: luci
 Priority: optional
-Depends: luci-base, rpcd, lua, libuci-lua, libubus-lua, luci-lib-jsonc, luci-lib-nixio, x28-mipc, x28-nrband, x28-telephony
+Depends: luci-base, rpcd, lua, libuci-lua, libubus-lua, luci-lib-jsonc, luci-lib-nixio, curl, x28-mipc, x28-nrband, x28-telephony
 Installed-Size: {sum(len(a[0]) for a in data.values())}
 Description: Persian LuCI radio dashboard for X28 OpenWrt v1.4.0, with PassWall2, SMS, experimental USSD and timed WAN trials.
 '''.encode(),0o644)
@@ -55,5 +55,6 @@ mail=Path('root/www/luci-static/resources/x28-manager/messages.js').read_text()
 vpn=Path('root/www/luci-static/resources/x28-manager/vpn.js').read_text()
 resources=Path('root/www/luci-static/resources/x28-manager/resources.js').read_text()
 uplink=Path('root/www/luci-static/resources/x28-manager/uplink.js').read_text()
-preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
+speed=Path('root/www/luci-static/resources/x28-manager/speed.js').read_text()
+preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
 (out/'X28-5G-Manager-preview.html').write_text(preview)

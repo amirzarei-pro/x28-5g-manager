@@ -5,7 +5,7 @@
 <style>body{margin:0 auto;padding:12px 10px;background:#f1f3ef;font:14px/1.7 Tahoma,Arial;color:#172e48}header{text-align:center;color:#684411;padding:5px;background:#fff3d4;max-width:1150px;border-radius:8px;margin:auto}</style>
 <header>پیش‌نمایش آفلاین • همهٔ داده‌ها ساختگی‌اند. هیچ ارتباطی با مودم برقرار نمی‌شود.</header><main></main>
 <script>
-const L={resource:()=>'/*FONT*/',hasViewPermission:()=>true},poll={add:(cb,t)=>setInterval(cb,t*1000)},view={extend:o=>o};
+const L={offlinePreview:true,resource:()=>'/*FONT*/',hasViewPermission:()=>true},poll={add:(cb,t)=>setInterval(cb,t*1000)},view={extend:o=>o};
 let t=0,phase=0,end=0,before=null,rat='endc';
 let data={up:true,clock:0,rx:1800000000,tx:98000000,dev:'ccmni1',config:{netmode:'auto'},policy:{},tune:'idle'};
 let signal={experimental:true,operator:'43235',rat,lock:'off',ca:'2 carriers · 20 + 15 MHz',p:-76,q:-11,cells:[{kind:'serving',id:'1500:216',band:'3',p:-91,q:-9},{kind:'cell',id:'2850:142',band:'7',p:-99,q:-13},{kind:'nrcell',id:'640000:121',band:'n78'},{kind:'cell',id:'423:156',band:'1',p:-107,q:-16}]};
@@ -115,7 +115,9 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
 }};
 const baseclass=view;
 L.url=()=>'#';
-L.require=async(name)=>name==='x28-manager.uplink'?(function(){
+L.require=async(name)=>name==='x28-manager.speed'?(function(){
+/*SPEED*/
+})():name==='x28-manager.uplink'?(function(){
 /*UPLINK*/
 })():name==='x28-manager.resources'?(function(){
 /*RESOURCES*/

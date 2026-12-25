@@ -347,13 +347,13 @@ return view.extend({
  tabBtns[i].setAttribute('aria-controls',p.id);icon(tabBtns[i],i>=4?chipIcon+i-6:i);return p;}
  function show(i){
   if(mail&&mail.busy()&&i!==4||vpn&&vpn.busy()&&i!==5)return;
-  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3&&ready)refresh(false);if(i===1)drawCells();
+  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3)openSpeed();else if(speed)speed.stop();if(i===1)drawCells();
   if(mail)mail.visible(i===4);
   if(i===4)openMail();
   if(i===5)openVPN();else if(vpn)vpn.clear();
   if(i===6)openMonitor();
   if(i===7)openUp();else if(uplink)uplink.leave();
-  foot.hidden=i>=4||!!s.trial||s.tune==='running';
+  foot.hidden=i>=3||!!s.trial||s.tune==='running';
  }
  const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),profiles=tab('پروفایل‌ها'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
  editor.classList.add('editor');
@@ -505,14 +505,31 @@ return view.extend({
   a.push({name:n,d:draft});localStorage.setItem(storageKey,JSON.stringify(a));name.value='';drawProfiles();tell('پروفایل در مرورگر ذخیره شد.','good');}catch(e){tell('ذخیره‌سازی مرورگر در دسترس نیست.','warn');}
  },'primary');
  drawProfiles();
- heading(tuning,'آزمون سرعت و انتخاب ترکیب باند');
- add(tuning,'div','muted','ابزار داخلی X28 اپراتورها، حالت خودکار، 4G و باندهای تکی و دوتایی LTE را مقایسه و نتیجه را خودکار اعمال می‌کند. باندهای مستقل NR و حالت‌های SA و NSA در این آزمون نیستند.');
+ const speedHost=add(tuning,'div');
+ let speed,openingSpeed=false;
+ async function openSpeed(){
+  if(!speed&&!openingSpeed){
+   openingSpeed=true;speedHost.textContent='در حال بارگیری ابزار سنجش…';
+   try{
+    const module=await L.require('x28-manager.speed');
+    speedHost.textContent='';
+    speed=module.mount(speedHost,{add,button,writable,refresh:()=>refresh(true),sync:syncTune,
+     snapshot:()=>({ready,s,radio,rat:rats[radio.rat],time:lastRadio,source:srcNames[s.source||'sim'],waiting:waiting||reading||polling})});
+   }catch(e){speedHost.textContent='ابزار سنجش بارگیری نشد. صفحه را تازه کنید.';}
+   finally{openingSpeed=false;}
+  }
+  if(speed&&!tuning.hidden)speed.paint();
+ }
+ const advanced=add(tuning,'details','xm-auto');
+ add(advanced,'summary','labelx','پیشرفته · آزمون خودکار باندها با مصرف زیاد و تغییر شبکه');
+ advanced.ontoggle=()=>{if(advanced.open&&!tuning.hidden&&ready)refresh(false);};
+ add(advanced,'div','muted','ابزار داخلی X28 اپراتورها، حالت خودکار، 4G و باندهای تکی و دوتایی LTE را مقایسه و نتیجه را خودکار اعمال می‌کند. باندهای مستقل NR و حالت‌های SA و NSA در این آزمون نیستند.');
  const warning='این آزمون رومینگ را روشن می‌کند، قفل‌ها را پاک می‌کند و چند بار اینترنت را قطع می‌کند. ممکن است تا ۳۰ دقیقه طول بکشد و در هر مرحله حدود ۲۰۰ مگابایت یا بیشتر مصرف کند. تایمر ۱۵۰ ثانیه‌ای شامل این آزمون نمی‌شود.';
- add(tuning,'div','notice',warning);const tuneInfo=add(tuning,'div','muted'),tuneBar=add(tuning,'div','rowx');
+ add(advanced,'div','notice',warning);const tuneInfo=add(advanced,'div','muted'),tuneBar=add(advanced,'div','rowx');
  const tuneButtons=['start','stop','restore'].map((k,i)=>button(tuneBar,['شروع آزمون','توقف و بازگشت','بازیابی قبل از آزمون'][i],()=>{
   if(window.confirm(i?'تنظیمات پیش از آزمون بازیابی و WAN مجدداً متصل شود؟':warning+'\nشروع شود؟'))act('tune',k);
  },i?'':'primary'));
- const scores=add(add(tuning,'div','scrollx'),'pre');
+ const scores=add(add(advanced,'div','scrollx'),'pre');
  function plot(){
   const w=canvas.clientWidth||400,h=canvas.clientHeight||100,ctx=canvas.getContext('2d');
   const ratio=Math.min(devicePixelRatio||1,2);const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph;}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.direction='ltr';ctx.font='11px Arial';ctx.textAlign='left';
@@ -550,7 +567,7 @@ return view.extend({
  }
  function paint(){
   const busy=s.tune==='running',t=s.trial;
-  foot.hidden=!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
+  foot.hidden=!tuning.hidden||!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
   const nextSource=s.source||'sim';
   sim.b.querySelector('span').textContent=srcNames[nextSource];
   if(lastSource&&lastSource!==nextSource)checkIP();
@@ -572,9 +589,14 @@ return view.extend({
   keep.disabled=!writable||waiting||!(s.cellular??s.up)||!t||t.remain<=0||t.wait>0;
   keep.textContent=t&&t.wait>0?'بررسی اتصال پس از '+t.wait+' ثانیه':'اتصال را بررسی کردم، نگه دار';undo.disabled=!writable||waiting;
   apply.disabled=!writable||waiting||!!t||busy||s.switching||s.scanning||!s.config||!ready;
-  tuneButtons.forEach((b,i)=>b.disabled=!writable||waiting||!!t||!!s.policy.nr||!!s.policy.original||(i===1?!busy:busy));
+  if(busy)advanced.open=true;
+  syncTune();
   tuneInfo.textContent=(s.policy.nr||s.policy.original)?'ابتدا حالت خودکار را اعمال و تأیید کنید.':({running:'در حال اجرا',done:'پایان آزمون',failed:'آزمون ناموفق',idle:'آماده'})[s.tune]||s.tune;
   scores.hidden=!s.scores;scores.textContent=s.scores||'';
+ }
+ function syncTune(){
+  const busy=s.tune==='running',t=s.trial;
+  tuneButtons.forEach((b,i)=>b.disabled=!ready||!writable||!!speed?.busy()||waiting||!!t||!!s.policy.nr||!!s.policy.original||(i===1?!busy:busy));
  }
  async function refresh(full){
   if(polling||waiting||document.hidden||mail&&mail.busy())return;
@@ -582,7 +604,7 @@ return view.extend({
   polling=true;
   try{
    const collect=monitor&&!resources.hidden;
-   const data=await call.status(tuning.hidden?'no':'yes',collect?'yes':'no');
+   const data=await call.status(!tuning.hidden&&advanced.open?'yes':'no',collect?'yes':'no');
    if(waiting)return;
    if(!data||data.error||!data.config)throw Error(data&&data.error||'unsupported');
    let started=!s.trial&&data.trial,ended=s.trial&&!data.trial,finished=s.tune==='running'&&data.tune!=='running';
@@ -598,12 +620,12 @@ return view.extend({
    for(const [a,b] of [up,down,nr,lte]){a.textContent='—';b.textContent='';}
    radio={};hist.length=0;plot();tech.textContent='—';desc.textContent='ارتباط با مودم برقرار نیست.';ca.textContent='اتصال محلی را بررسی کنید و تازه‌سازی را بزنید.';source.textContent='';fresh.textContent='بدون پاسخ';
    if(!cells.hidden)drawCells();apply.disabled=true;keep.disabled=true;tuneButtons.forEach(b=>b.disabled=true);badge.textContent='بدون پاسخ';badge.className='tag off';tell(errors[e.message]||errors.backend,'warn');}
-  finally{polling=false;}
+  finally{polling=false;if(speed&&!tuning.hidden)speed.paint();}
   if(!ready||s.scanning||!full||reading||document.hidden||s.tune==='running')return;
   reading=true;lastRadio=Date.now();
   try{const r=await call.signal();if(r.error)throw Error(r.error);radio=r;paintRadio();fresh.textContent='رادیو • '+new Date().toLocaleTimeString('fa-IR');}
   catch(e){fresh.textContent='رادیو • دادهٔ تازه در دسترس نیست';tech.textContent='—';desc.textContent='اطلاعات رادیو در دسترس نیست.';ca.textContent='سیم‌کارت و آنتن را بررسی کنید.';radio={};hist.length=0;plot();if(!cells.hidden)cellTable.textContent='اطلاعات سلول‌ها در دسترس نیست.';for(const v of [lte,nr]){v[0].textContent='—';v[1].textContent='';}}
-  finally{reading=false;}
+  finally{reading=false;if(speed&&!tuning.hidden)speed.paint();}
  }
  async function act(method,arg){
   if(waiting||!writable)return;

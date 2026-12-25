@@ -1,0 +1,45 @@
+#!/usr/bin/lua
+-- SPDX-License-Identifier: GPL-2.0-only
+-- One bounded transfer per call. No user-controlled command, URL or file.
+local json=require 'luci.jsonc'
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local function run()
+ local d=json.parse(io.read(512) or '')
+ if type(d)~='table' then return {error='invalid'} end
+ local kind=d.kind
+ local budget=({['0.1']=100000,['1']=1000000,['3']=3000000,['5']=5000000})[d.mb]
+ local size
+ if kind=='delay' and d.mb=='0' then size=0
+ elseif budget then
+  size=({down=budget,up=budget,both_down=budget*4/5,both_up=budget/5})[kind]
+ end
+ if not size then return {error='invalid'} end
+ local lock=nx.open('/var/lock/x28-speed.lock','a','600')
+ if not lock or not lock:lock('tlock') then return {error='busy'} end
+ for _,path in ipairs({'/etc/x28-autotune.running','/etc/x28-uplink-trial/id','/var/lock/x28-vpn-applying'}) do
+  if fs.access(path) then return {error='busy'} end
+ end
+ for _,path in ipairs({'/tmp/x28-autotune.state','/tmp/x28-plmn-scan.state'}) do
+  if (fs.readfile(path) or ''):match('^running') then return {error='busy'} end
+ end
+ local upload=kind=='up' or kind=='both_up'
+ local cmd="nice -n 15 curl -q -fs --connect-timeout 3 --max-time 7 -o /dev/null --max-filesize "..math.max(upload and 0 or size,512)
+ local url=' https://speed.cloudflare.com/'
+ if upload then
+  cmd='head -c '..size..' /dev/zero | '..cmd.." -H 'Content-Type: text/plain' -H 'Expect:' -H 'Content-Length: "..size.."' -H 'Transfer-Encoding:' --upload-file - -X POST"
+ end
+ cmd=cmd.." -w '%{http_code} %{time_total} %{size_download} %{size_upload} %header{cf-meta-upload-bytes}'"..url..(upload and '__up' or '__down?bytes='..size)
+ local f=io.popen(cmd.." 2>/dev/null && echo ' OK'")
+ if not f then return {error='failed'} end
+ local line=f:read(128) or ''
+ f:close()
+ local sec,down,up,received=line:match('^200 ([%d.]+) (%d+) (%d+) (%d*) OK%s*$')
+ sec=tonumber(sec)
+ if not sec or sec<=0 or tonumber(down)~=(upload and 0 or size) or (upload and (tonumber(up)~=size or tonumber(received)~=size)) then
+  return {error='failed'}
+ end
+ return {bytes=size,ms=sec*1000}
+end
+local ok,res=pcall(run)
+print(json.stringify(ok and res or {error='failed'}))
