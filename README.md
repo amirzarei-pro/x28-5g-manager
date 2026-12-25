@@ -6,7 +6,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 پنل فارسی مدیریت مودم ZLT X28 در محیط LuCI. وضعیت سیگنال، منبع اینترنت، مصرف منابع و مسیر VPN دستگاه‌ها را در یک صفحه ببینید. پنل دو تم روشن و تیره دارد و انتخاب شما را در همان مرورگر نگه می‌دارد.
 
-**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.4/luci-app-x28-manager_0.11.4-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.4/x28-manager-v0.11.4-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
+**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.12.0/luci-app-x28-manager_0.12.0-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.12.0/x28-manager-v0.12.0-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
 
 ## قبل از نصب
 
@@ -24,11 +24,11 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 ۱. به مودم وصل شوید، وارد LuCI شوید و از تنظیمات نسخهٔ پشتیبان بگیرید. فایل **IPK** را از لینک بالا دریافت کنید. اگر ZIP گرفته‌اید، ابتدا آن را روی کامپیوتر باز کنید. گزینهٔ «Source code» برای توسعه‌دهندگان است.
 
-۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.11.4-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
+۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.12.0-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
 
 ۳. یک بار از LuCI خارج شوید و دوباره وارد شوید. **Network → 5G Manager** را باز کنید. برای خواندن وضعیت لازم نیست تغییری اعمال کنید.
 
-[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.4/X28-5G-Manager-preview.html)
+[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.12.0/X28-5G-Manager-preview.html)
 
 </div>
 
@@ -41,6 +41,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 | بخش | کارکرد |
 | --- | --- |
 | شبکه و باندها | نمایش LTE و NR، وضعیت سیگنال، انتخاب باند و حالت رادیو، پروفایل‌ها و قفل سلول LTE |
+| DNS و کش | انتخاب سرور و پروتکل DNS در PassWall 2، مدیریت ظرفیت کش محلی، پاک‌سازی و آزمون زمان پاسخ |
 | بهینه‌سازی | مقایسهٔ سیگنال بدون دانلود و تست سرعت با انتخاب منبع، سرویس و حجم دلخواه |
 | منبع اینترنت | انتخاب دستی یا خودکار سیم‌کارت، کابل و وای‌فای، اسکن وای‌فای و اپراتورها |
 | پیام‌ها | خواندن و ارسال پیامک و اجرای آزمایشی USSD با تأیید کاربر |

@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as td:
  data=tree(Path('root'))
  data['usr/libexec/x28-manager/radio.so']=(lib.read_bytes(),0o755)
  control=tree(Path('control'))
- name='luci-app-x28-manager';version='0.11.4-1';machine='aarch64_generic'
+ name='luci-app-x28-manager';version='0.12.0-1';machine='aarch64_generic'
  control['control']=(f'''Package: {name}
 Version: {version}
 Architecture: {machine}
@@ -56,5 +56,6 @@ vpn=Path('root/www/luci-static/resources/x28-manager/vpn.js').read_text()
 resources=Path('root/www/luci-static/resources/x28-manager/resources.js').read_text()
 uplink=Path('root/www/luci-static/resources/x28-manager/uplink.js').read_text()
 speed=Path('root/www/luci-static/resources/x28-manager/speed.js').read_text()
-preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
+dns=Path('root/www/luci-static/resources/x28-manager/dns.js').read_text()
+preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*DNS*/',dns).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
 (out/'X28-5G-Manager-preview.html').write_text(preview)

@@ -128,7 +128,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    const count=(await calls()).length;
    await start.click();assert(await start.isDisabled());await stop.click();
    assert.match(await status.innerText(),/متوقف/);
-   await start.click();await btn('پروفایل‌ها').click();await btn('بهینه‌سازی').click();
+   await start.click();await btn('شبکه و باندها').click();await btn('بهینه‌سازی').click();
    assert(await start.isEnabled());assert.equal((await calls()).length,count+2);
    if(width===360){
     // Advance a throttled stream past the original 8 s cutoff without external traffic.

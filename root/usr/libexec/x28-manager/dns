@@ -1,0 +1,86 @@
+#!/usr/bin/lua
+-- No DNS settings are written here. LuCI stages changes with the caller's UCI permissions.
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local json=require 'luci.jsonc'
+local function lookup()
+ local function ms()
+  local sec,usec=nx.gettimeofday()
+  return sec*1000+math.floor(usec/1000)
+ end
+ local start=ms()
+ local a=nx.getaddrinfo('www.cloudflare.com','inet')
+ if a and a[1] and a[1].address then return math.max(0,ms()-start) end
+end
+local function busy()
+ return fs.access('/var/lock/x28-vpn-applying') or fs.access('/tmp/x28-wlan/pending') or
+  fs.access('/etc/x28-uplink-trial/id') or fs.access('/etc/x28-manager.pending') or fs.access('/etc/x28-autotune.running') or false
+end
+local function run(action)
+ local lock
+ if action=='dns_test' or action=='dns_flush' then
+  if action=='dns_flush' and busy() then return {error='busy'} end
+  lock=nx.open('/var/lock/x28-dns.lock','a','600')
+  if not lock or not lock:lock('tlock') then return {error='busy'} end
+  if action=='dns_test' then
+   local first=lookup()
+   local second=lookup()
+   lock:close()
+   return {first=first,second=second,ok=first~=nil and second~=nil}
+  end
+ end
+ local c=require('uci').cursor()
+ local d=c:get_all('dhcp','@dnsmasq[0]') or {}
+ local id=d['.name']
+ local result={section=id,size=tonumber(d.cachesize),found=0,flushed=0}
+ local function instance(key,pidfile,config)
+  local pid=tonumber(fs.readfile(pidfile))
+  if not pid or pid<=1 or pid%1~=0 then return end
+  local proc='/proc/'..pid..'/'
+  if fs.readlink(proc..'exe')~='/usr/sbin/dnsmasq' then return end
+  if not (fs.readfile(proc..'cmdline') or ''):find('\0-C\0'..config..'\0',1,true) then return end
+  result.found=result.found+1
+  if action=='dns_flush' then
+   if nx.kill(pid,1) then result.flushed=result.flushed+1 end
+   return
+  end
+  local f=io.open(config,'r')
+  local info={}
+  if f then
+   for line in f:lines()do
+    local size=line:match('^%s*cache%-size=(%d+)%s*$')
+    if size then info.size=tonumber(size) end
+   end
+   f:close()
+  end
+  result[key]=info
+ end
+ if id and id:match('^[%w_]+$') then
+  instance('localCache','/var/run/dnsmasq/dnsmasq.'..id..'.pid','/var/etc/dnsmasq.conf.'..id)
+ end
+ local path='/tmp/etc/passwall2/acl/acl_default_dnsmasq'
+ instance('vpnCache',path..'.pid',path..'.conf')
+ if lock then lock:close();return {found=result.found,flushed=result.flushed} end
+ local cfg,g='passwall2','@global[0]'
+ local function option(k)return c:get(cfg,g,k) end
+ local section=(c:get_all(cfg,g) or {})['.name']
+ if section then
+  local proto=option('remote_dns_protocol') or 'tcp'
+  local addr=proto=='doh' and (option('remote_dns_doh') or 'https://1.1.1.1/dns-query') or (option('remote_dns') or '1.1.1.1:53')
+  if proto=='doh' then addr=addr:match('^https://(%d+%.%d+%.%d+%.%d+)/dns%-query$')
+  else addr=addr:gsub(':53$','') end
+  result.remote={section=section,enabled=option('enabled')=='1',direct=option('remote_dns_detour')=='direct',
+    protocol=({tcp=true,udp=true,doh=true})[proto] and proto or 'other',
+    address=addr and addr:match('^%d+%.%d+%.%d+%.%d+$')}
+ end
+ local bus=require('ubus').connect()
+ if bus then
+  local m=bus:call('dnsmasq','metrics',{})
+  if m then result.stats={inserted=m.dns_cache_inserted,evicted=m.dns_cache_live_freed,forwarded=m.dns_queries_forwarded,unanswered=m.dns_unanswered} end
+  bus:close()
+ end
+ result.busy=busy()
+ return result
+end
+local ok,out=pcall(run,arg[1])
+print(json.stringify(ok and out or {error='service'}))

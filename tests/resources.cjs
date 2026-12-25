@@ -23,7 +23,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   await p.mouse.move(0,0);await p.evaluate(()=>document.fonts.ready);
   await p.locator('.xm').screenshot({path:'dist/res'+width+'.png',animations:'disabled'});
   await step(5);assert.equal(await p.evaluate(()=>resourceSamples),3);
-  await button('پروفایل‌ها').click();await step(10);assert.equal(await p.evaluate(()=>resourceSamples),3);
+  await button('شبکه و باندها').click();await step(10);assert.equal(await p.evaluate(()=>resourceSamples),3);
   await button('منابع').click();await step(65);const count=await p.evaluate(()=>resourceSamples);await step(9);
   assert.equal(await p.evaluate(()=>resourceSamples),count);
   await p.evaluate(()=>Object.defineProperty(document,'hidden',{value:true}));

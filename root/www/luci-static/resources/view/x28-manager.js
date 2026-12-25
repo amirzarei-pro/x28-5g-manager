@@ -102,6 +102,11 @@ return view.extend({
 .xm .tabsx button:hover{background:var(--panel);color:var(--pond)}
 .xm .pane,.xm .spectrum,.xm .rail{padding:var(--pad);min-width:0}
 .xm .editor{display:grid;grid-template-columns:minmax(0,1fr) 28%;padding:0}
+.xm .xm-profiles{grid-column:1/-1;padding:0 var(--pad);border-top:1px solid var(--line);min-width:0}
+.xm .xm-profiles summary{cursor:pointer;padding:12px 0;color:var(--pond)}
+.xm .xm-profiles[open]{padding-bottom:var(--gap)}
+.xm .xm-profiles>.rowx{margin-top:12px}
+.xm .xm-profiles input{flex:1 1 190px;max-width:360px}
 .xm .rail{background:var(--panel);border-inline-start:1px solid var(--line)}
 .xm .labelx{font-weight:800;font-size:16px}
 .xm .line{height:1px;background:var(--line);margin:20px 0}
@@ -195,7 +200,7 @@ return view.extend({
   node.setAttribute('viewBox',box);node.setAttribute('class',cls);node.setAttribute('aria-hidden','true');
   node.innerHTML=body;to.appendChild(node);return node;
  }
- const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M5 3h14v18l-7-5-7 5z','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
+ const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
  function icon(to,i){let n=svg(to,'icon','0 0 24 24','<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'+paths[i]+'"/>');to.prepend(n);}
  const head=add(root,'div','spread topbar'),brand=add(head,'div','rowx');
  svg(brand,'mark','0 0 32 32','<path fill="currentColor" d="M0 27L7 15h6L6 27zm9 0L20 8h6L15 27zm9 0 8-13h6l-8 13z"/><circle cx="11" cy="8" r="4" fill="#119582"/>');
@@ -336,6 +341,21 @@ return view.extend({
   }catch(e){upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
   finally{openingUp=false;}
  }
+ let dns,loadingDNS=false;
+ async function openDNS(){
+  if(loadingDNS)return;
+  loadingDNS=true;
+  try{
+   if(!dns){
+    resolver.textContent='در حال خواندن تنظیمات DNS…';
+    const m=await L.require('x28-manager.dns');
+    resolver.textContent='';
+    dns=m.mount(resolver,{add,button,writable});
+   }
+   if(!resolver.hidden)await dns.refresh();
+  }catch(e){resolver.textContent='بارگیری بخش DNS انجام نشد. دوباره وارد این بخش شوید.';dns=null;}
+  finally{loadingDNS=false;}
+ }
  const tabs=add(root,'nav','tabsx'),panes=[],tabBtns=[];
  tabs.setAttribute('aria-label','بخش‌های مدیریت مودم');
  tabs.onkeydown=e=>{
@@ -347,15 +367,15 @@ return view.extend({
  tabBtns[i].setAttribute('aria-controls',p.id);icon(tabBtns[i],i>=4?chipIcon+i-6:i);return p;}
  function show(i){
   if(mail&&mail.busy()&&i!==4||vpn&&vpn.busy()&&i!==5)return;
-  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3)openSpeed();else if(speed)speed.stop();if(i===1)drawCells();
+  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3)openSpeed();else if(speed)speed.stop();if(i===1)drawCells();if(i===2)openDNS();
   if(mail)mail.visible(i===4);
   if(i===4)openMail();
   if(i===5)openVPN();else if(vpn)vpn.clear();
   if(i===6)openMonitor();
   if(i===7)openUp();else if(uplink)uplink.leave();
-  foot.hidden=i>=3||!!s.trial||s.tune==='running';
+  foot.hidden=i>=2||!!s.trial||s.tune==='running';
  }
- const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),profiles=tab('پروفایل‌ها'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
+ const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),resolver=tab('DNS و کش'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
  editor.classList.add('editor');
  const settings=add(editor,'div','spectrum'),rail=add(editor,'aside','rail'),recipe=add(rail,'div');
  const heading=(p,t)=>add(p,'div','labelx',t);
@@ -485,7 +505,8 @@ return view.extend({
   }
 
  }
- heading(profiles,'پروفایل‌های این مرورگر');
+ const profiles=add(editor,'details','xm-profiles');
+ const profileTitle=add(profiles,'summary','labelx','پروفایل‌های این مرورگر');
  add(profiles,'div','muted','پروفایل شامل حالت رادیو، باندها و قفل سلول است. بارگذاری آن صرفاً پیش‌نویس را تغییر می‌دهد.');
  const storageKey='x28.manager.v1',profileRow=add(profiles,'div','rowx'),name=add(profileRow,'input');name.maxLength=36;name.placeholder='نام پروفایل';name.setAttribute('aria-label',name.placeholder);name.oninput=()=>name.removeAttribute('aria-invalid');
  const saved=add(profiles,'div');
@@ -495,7 +516,7 @@ return view.extend({
   try{const entries=readProfiles();if(!entries.length)add(saved,'p','muted','هنوز پروفایلی در این مرورگر ذخیره نشده است.');
   for(const [i,item] of entries.entries()){
    line(saved);let r=add(saved,'div','spread');add(r,'span','',item.name+' • '+labels[item.d.mode]);
-   let a=add(r,'div','rowx');button(a,'بارگذاری',()=>{if(!base)return tell("تا دریافت تنظیمات مودم صبر کنید.","warn");draft=normalize(item.d);show(0);drawForm();tell('پروفایل بارگذاری شد.');});
+   let a=add(r,'div','rowx');button(a,'بارگذاری',()=>{if(!base)return tell("تا دریافت تنظیمات مودم صبر کنید.","warn");draft=normalize(item.d);profiles.open=false;profileTitle.focus();drawForm();tell('پروفایل بارگذاری شد.');});
    button(a,'حذف',()=>{try{let items=readProfiles();items.splice(i,1);localStorage.setItem(storageKey,JSON.stringify(items));drawProfiles();name.focus();}catch(e){tell('حذف پروفایل از مرورگر انجام نشد.','warn');}});
   }}catch(e){tell('ذخیره‌سازی مرورگر در دسترس نیست.','warn');}
  }
@@ -567,7 +588,7 @@ return view.extend({
  }
  function paint(){
   const busy=s.tune==='running',t=s.trial;
-  foot.hidden=!tuning.hidden||!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
+  foot.hidden=!resolver.hidden||!tuning.hidden||!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
   const nextSource=s.source||'sim';
   sim.b.querySelector('span').textContent=srcNames[nextSource];
   if(lastSource&&lastSource!==nextSource)checkIP();

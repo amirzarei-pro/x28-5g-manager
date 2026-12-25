@@ -14,7 +14,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().map(a=>a.finished));});
  assert(await page.evaluate(()=>[...document.fonts].some(f=>f.family==='XM'&&f.status==='loaded'))); await page.screenshot({path:'dist/view'+width+'.png',fullPage:true});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await btn('5G NSA').click(); await btn('پروفایل‌ها').click();await page.locator('input[placeholder="نام پروفایل"]').fill('آزمایش <b>');await btn('ذخیرهٔ پیش‌نویس').click();
+ await btn('5G NSA').click(); await page.locator('.xm-profiles summary').click();await page.locator('input[placeholder="نام پروفایل"]').fill('آزمایش <b>');await btn('ذخیرهٔ پیش‌نویس').click();
  await btn('بارگذاری').click();await btn('آزمایش و اعمال').click();await btn('بازگشت فوری').click();
  await btn('5G SA').click();await btn('آزمایش و اعمال').click();await btn('اتصال را بررسی کردم، نگه دار').click();
  await btn('بازنشانی NR').click();await btn('آزمایش و اعمال').click();await btn('اتصال را بررسی کردم، نگه دار').click();

@@ -17,7 +17,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    await link.fill('invalid');await btn('ذخیرهٔ کانفیگ').click();
    await p.getByText(/لینک خوانده نشد/).waitFor();
    const dummy='vless://12345678-1234-4234-8234-1234567890ab@vpn.example.org:443';
-   await link.fill(dummy);await btn('پروفایل‌ها').click();await btn('VPN').click();assert.equal(await link.inputValue(),'');
+   await link.fill(dummy);await btn('شبکه و باندها').click();await btn('VPN').click();assert.equal(await link.inputValue(),'');
    await link.fill(dummy);await p.locator('#xm-vname').fill('سرور تست');
    await btn('ذخیرهٔ کانفیگ').click();
    assert.equal(await link.inputValue(),'');assert.equal(await p.locator('#xm-vserver').inputValue(),'n2');
