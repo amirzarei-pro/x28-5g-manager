@@ -43,4 +43,17 @@ function M.links(bus)
  end
  return result
 end
+-- Only use a verified device or the configured local PassWall listener.
+function M.direct(c,dev)
+ if not M.kind(dev) then return end
+ if c:get('passwall2','@global[0]','enabled')=='1' and c:get('passwall2','@global[0]','localhost_proxy')~='0'
+  and os.execute('iptables -t mangle -C OUTPUT -m comment --comment PSW2_DIRECT -m owner --gid-owner 9912 -j RETURN >/dev/null 2>&1')~=0 then return end
+ local n=require 'nixio'
+ if n.setgid(9912) and n.getgid()==9912 then return ' --noproxy "*" --interface if!'..dev end
+end
+function M.proxy(c)
+ if c:get('passwall2','@global[0]','enabled')~='1' then return end
+ local port=tonumber(c:get('passwall2','@global[0]','node_socks_port') or '1070')
+ if port and port==math.floor(port) and port>0 and port<65536 then return ' --noproxy "" -x socks5://127.0.0.1:'..port end
+end
 return M

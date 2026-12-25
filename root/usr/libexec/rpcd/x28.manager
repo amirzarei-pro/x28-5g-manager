@@ -1,6 +1,6 @@
 #!/bin/sh
 case "$1" in
- list) echo '{"speed":{"kind":"","mb":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
+ list) echo '{"speed":{"kind":"","mb":"","source":"","server":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
  call) case "$2" in
   speed) exec /usr/libexec/x28-manager/speed ;;
   uplink|uplink_status) exec /usr/libexec/x28-manager/uplink "$2" ;;

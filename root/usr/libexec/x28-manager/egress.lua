@@ -25,20 +25,14 @@ return function(c,running)
  local address=ipv4(addresses and addresses[1] and addresses[1].address)
  if not address then return result end
  local base='curl -q -fs4 --max-time 4 --connect-timeout 3 --max-filesize 2048 --resolve www.cloudflare.com:443:'..address..' https://www.cloudflare.com/cdn-cgi/trace '
- local port=tonumber(c:get(module,'@global[0]','node_socks_port') or '1070')
+ local link=dofile('/usr/libexec/x28-manager/link.lua')
+ local proxy=link.proxy(c)
  local vpn,sim
- if enabled and port and port==math.floor(port) and port>0 and port<65536 and running() then
-  vpn=io.popen(base..'--noproxy "" -x socks5://127.0.0.1:'..port..' 2>/dev/null')
- end
- local kind,dev=dofile('/usr/libexec/x28-manager/link.lua').current()
- if not kind then dev=nil end
+ if proxy and running() then vpn=io.popen(base..proxy..' 2>/dev/null') end
+ local kind,dev=link.current()
  result.source=kind
- if dev and (not enabled or c:get(module,'@global[0]','localhost_proxy')=='0' or
-  os.execute('iptables -t mangle -C OUTPUT -m comment --comment PSW2_DIRECT -m owner --gid-owner 9912 -j RETURN >/dev/null 2>&1')==0) then
-  if n.setgid(9912) and n.getgid()==9912 then
-   sim=io.popen(base..'--noproxy "*" --interface '..dev..' 2>/dev/null')
-  end
- end
+ local direct=kind and link.direct(c,dev)
+ if direct then sim=io.popen(base..direct..' 2>/dev/null') end
  result.sim=finish(sim)
  result.vpn=finish(vpn)
  lock:close()

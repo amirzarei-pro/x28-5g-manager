@@ -4,16 +4,35 @@
 local json=require 'luci.jsonc'
 local nx=require 'nixio'
 local fs=require 'nixio.fs'
+local function route(source)
+ if source=='router' then return '' end
+ local link=dofile('/usr/libexec/x28-manager/link.lua')
+ local c=require('uci').cursor()
+ if source=='vpn' then return link.proxy(c) end
+ if not link.iface[source] then return end
+ local bus=require('ubus').connect()
+ if not bus then return end
+ local row=link.links(bus)[source]
+ bus:close()
+ if row then return link.direct(c,row.dev) end
+end
+local function amount(d,libre)
+ if type(d.mb)~='string' or #d.mb>6 or not (d.mb:match('^%d+$') or d.mb:match('^%d+%.%d%d?%d?$')) then return end
+ if d.kind=='delay' and d.mb=='0' then return 0 end
+ local n=tonumber(d.mb)
+ if not n or n>20 or n<0.01 then return end
+ if libre and (n%1~=0 or (d.kind=='both_down' or d.kind=='both_up') and n<2) then return end
+ local total=libre and n*1048576 or math.floor(n*1000000+0.5)
+ local down=libre and math.floor(n*4/5)*1048576 or total*4/5
+ return ({down=total,up=total,both_down=down,both_up=total-down})[d.kind]
+end
 local function run()
  local d=json.parse(io.read(512) or '')
  if type(d)~='table' then return {error='invalid'} end
- local kind=d.kind
- local budget=({['0.1']=100000,['1']=1000000,['3']=3000000,['5']=5000000})[d.mb]
- local size
- if kind=='delay' and d.mb=='0' then size=0
- elseif budget then
-  size=({down=budget,up=budget,both_down=budget*4/5,both_up=budget/5})[kind]
- end
+ local server=d.server or 'cf'
+ if server~='cf' and server~='fra' then return {error='invalid'} end
+ local libre=server=='fra'
+ local size=amount(d,libre)
  if not size then return {error='invalid'} end
  local lock=nx.open('/var/lock/x28-speed.lock','a','600')
  if not lock or not lock:lock('tlock') then return {error='busy'} end
@@ -23,20 +42,33 @@ local function run()
  for _,path in ipairs({'/tmp/x28-autotune.state','/tmp/x28-plmn-scan.state'}) do
   if (fs.readfile(path) or ''):match('^running') then return {error='busy'} end
  end
- local upload=kind=='up' or kind=='both_up'
- local cmd="nice -n 15 curl -q -fs --connect-timeout 3 --max-time 7 -o /dev/null --max-filesize "..math.max(upload and 0 or size,512)
- local url=' https://speed.cloudflare.com/'
+ local path=route(d.source or 'router')
+ if not path then return {error='route'} end
+ local upload=d.kind=='up' or d.kind=='both_up'
+ local cmd="nice -n 15 curl -q -fs4 --connect-timeout 3 --max-time 7 -o /dev/null --max-filesize "..math.max(upload and 0 or size,512)
+ cmd=cmd..path
+ local url
+ if libre then
+  url='https://fra.speedtest.clouvider.net/backend/'..((upload or size==0) and 'empty.php?cors=true' or 'garbage.php?cors=true&ckSize='..(size/1048576))
+ else
+  url='https://speed.cloudflare.com/'..(upload and '__up' or '__down?bytes='..size)
+ end
  if upload then
   cmd='head -c '..size..' /dev/zero | '..cmd.." -H 'Content-Type: text/plain' -H 'Expect:' -H 'Content-Length: "..size.."' -H 'Transfer-Encoding:' --upload-file - -X POST"
  end
- cmd=cmd.." -w '%{http_code} %{time_total} %{size_download} %{size_upload} %header{cf-meta-upload-bytes}'"..url..(upload and '__up' or '__down?bytes='..size)
- local f=io.popen(cmd.." 2>/dev/null && echo ' OK'")
+ cmd=cmd.." -w '%{http_code} %{time_total} %{size_download} %{size_upload} %header{cf-meta-upload-bytes}' '"..url.."'"
+ local f=io.popen(cmd.." 2>/dev/null; echo \" $?\"")
  if not f then return {error='failed'} end
  local line=f:read(128) or ''
  f:close()
- local sec,down,up,received=line:match('^200 ([%d.]+) (%d+) (%d+) (%d*) OK%s*$')
+ local sec,down,up,received,code=line:match('^200 ([%d.]+) (%d+) (%d+) (%d*) (%d+)%s*$')
  sec=tonumber(sec)
- if not sec or sec<=0 or tonumber(down)~=(upload and 0 or size) or (upload and (tonumber(up)~=size or tonumber(received)~=size)) then
+ -- On curl timeout count only bytes actually received in a successful HTTP response.
+ if code=='28' and sec and sec>0 and not upload and tonumber(down)>=16384 and tonumber(down)<size then
+  return {bytes=tonumber(down),ms=sec*1000,partial=true}
+ end
+ if line:match(' 28%s*$') then return {error='timeout'} end
+ if code~='0' or not sec or sec<=0 or tonumber(down)~=(upload and 0 or size) or (upload and (tonumber(up)~=size or not libre and tonumber(received)~=size)) then
   return {error='failed'}
  end
  return {bytes=size,ms=sec*1000}
