@@ -11,3 +11,4 @@ fi
 if [ -d /tmp/x28-tunnels ]; then echo "Stop external VPN profiles first." >&2; exit 1; fi
 /etc/init.d/x28-tunnels disable
 /etc/init.d/x28-manager disable
+/etc/init.d/x28-clock disable

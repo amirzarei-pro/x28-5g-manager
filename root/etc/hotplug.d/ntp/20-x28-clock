@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run before PassWall2's NTP resync hook. No timer or network request.
+if [ "$ACTION" = step ] && [ -x /etc/init.d/x28-clock ]; then
+    /etc/init.d/x28-clock start
+fi

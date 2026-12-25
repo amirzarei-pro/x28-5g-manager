@@ -1,5 +1,7 @@
 #!/bin/sh
 [ -z "$IPKG_INSTROOT" ] || exit 0
+/etc/init.d/x28-clock enable || exit 1
+/etc/init.d/x28-clock start || exit 1
 /etc/init.d/x28-tunnels enable || exit 1
 /etc/init.d/x28-manager enable || exit 1
 rm -f /tmp/luci-indexcache*

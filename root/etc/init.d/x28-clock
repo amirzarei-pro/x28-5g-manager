@@ -1,0 +1,62 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# Before network (20), tunnel helpers (98) and PassWall2 (99).
+START=13
+STOP=88
+
+stamp=/etc/x28-manager.time
+rtc=/sys/class/rtc/rtc0/since_epoch
+# The release date is only a lower bound when both clocks have reset.
+floor=1798156800
+
+plausible() {
+    case "$1" in ''|*[!0-9]*|0*) return 1;; esac
+    [ "${#1}" -eq 10 ] && [ "$1" -ge 1704067200 ] && [ "$1" -lt 4102444800 ]
+}
+
+read_epoch() {
+    local value
+    if [ -r "$1" ] && read -r value < "$1" && plausible "$value"; then
+        echo "$value"
+    else
+        echo 0
+    fi
+}
+
+boot() {
+    local now best saved
+    now=$(date +%s) || return 1
+    # Never move an already reasonable clock or override a later date.
+    if [ "$now" -ge 1704067200 ]; then return 0; fi
+    best=$(read_epoch "$rtc")
+    saved=$(read_epoch "$stamp")
+    [ "$saved" -le "$best" ] || best=$saved
+    [ "$best" -gt 0 ] || best=$floor
+    date -u -s "@$best" >/dev/null || return 1
+    logger -t x28-clock "Restored startup time before networking. NTP will refine it."
+}
+
+save_clock() {
+    local now hw saved
+    now=$(date +%s) || return 1
+    plausible "$now" || return 0
+    hw=$(read_epoch "$rtc")
+    if [ -c /dev/rtc0 ] && [ -x /sbin/hwclock ] &&
+       { [ "$hw" -lt "$((now - 120))" ] || [ "$hw" -gt "$((now + 120))" ]; }; then
+        /sbin/hwclock -w -u -f /dev/rtc0 || logger -t x28-clock "RTC write failed. Using the saved timestamp."
+    fi
+    saved=$(read_epoch "$stamp")
+    # Limit overlay writes, and replace a bad future checkpoint after NTP correction.
+    if [ "$((now - saved))" -ge 86400 ] || [ "$((saved - now))" -gt 120 ]; then
+        (umask 077; printf '%s\n' "$now" > "$stamp.tmp.$$" && mv -f "$stamp.tmp.$$" "$stamp") ||
+            { rm -f "$stamp.tmp.$$"; return 1; }
+    fi
+}
+
+start() {
+    save_clock && boot
+}
+
+stop() {
+    save_clock
+}

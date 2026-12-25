@@ -149,6 +149,7 @@
 
 ```sh
 python3 build.py
+python3 tests/clock.py
 python3 tests/backend.py
 python3 tests/package.py
 clang -Wall -Wextra -Werror tests/radio.c -o dist/test-radio && dist/test-radio

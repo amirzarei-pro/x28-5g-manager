@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as td:
  data=tree(Path('root'))
  data['usr/libexec/x28-manager/radio.so']=(lib.read_bytes(),0o755)
  control=tree(Path('control'))
- name='luci-app-x28-manager';version='0.10.1-1';machine='aarch64_generic'
+ name='luci-app-x28-manager';version='0.10.2-1';machine='aarch64_generic'
  control['control']=(f'''Package: {name}
 Version: {version}
 Architecture: {machine}
