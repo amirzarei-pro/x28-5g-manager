@@ -22,8 +22,10 @@ function* transfers(step,total,libre){
 }
 
 async function browserProbe(kind,size,controller,progress,server){
- const upload=kind.endsWith('up'),libre=server==='fra';
- const url=libre?'https://fra.speedtest.clouvider.net/backend/'+(upload||!size?'empty.php?cors=true':'garbage.php?cors=true&ckSize='+size/1048576):
+ const upload=kind.endsWith('up'),libre=server==='fra',my=server==='my';
+ const report=my&&(upload||!size);
+ const url=my?'https://myipspeed.com/speedtest/'+(upload?'upload':size?'download?size='+size:'ping'):
+  libre?'https://fra.speedtest.clouvider.net/backend/'+(upload||!size?'empty.php?cors=true':'garbage.php?cors=true&ckSize='+size/1048576):
   'https://speed.cloudflare.com/'+(upload?'__up':'__down?bytes='+size);
  const request={signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'};
  if(upload)Object.assign(request,{method:'POST',headers:{'Content-Type':'text/plain'},body:new Uint8Array(size)});
@@ -39,8 +41,10 @@ async function browserProbe(kind,size,controller,progress,server){
  check();
  try{
   const res=await fetch(url,request);
+  if(res.status===429)throw Error('limit');
   if(res.status!==200)throw Error();
   const expected=upload?0:size;
+  let reply='';
   last=performance.now();
   if(res.body){
    const reader=res.body.getReader();
@@ -49,12 +53,15 @@ async function browserProbe(kind,size,controller,progress,server){
     if(chunk.done)break;
     if(!chunk.value.byteLength)continue;
     bytes+=chunk.value.byteLength;
-    if(bytes>expected){controller.abort();throw Error();}
+    if(bytes>(report?512:expected)){controller.abort();throw Error();}
+    if(report){reply+=new TextDecoder().decode(chunk.value);continue;}
     last=performance.now();
     if(last-painted>=500){progress(bytes);painted=last;}
    }
   }
-  if(bytes!==expected||upload&&!libre&&res.headers.get('cf-meta-upload-bytes')!==String(size))throw Error();
+  if(report){
+   if(upload?JSON.parse(reply).bytes!==size:reply.trim()!=='pong')throw Error();
+  }else if(bytes!==expected||upload&&!libre&&res.headers.get('cf-meta-upload-bytes')!==String(size))throw Error();
   return {bytes:size,ms:performance.now()-start};
  }catch(e){
   if(!expired)throw e;
@@ -97,7 +104,8 @@ return baseclass.extend({
    return node;
   }
   const path=select('منبع اینترنت',[['browser','این مرورگر'],['router','مسیر فعلی مودم'],['vpn','VPN مودم'],['sim','سیم‌کارت مستقیم'],['wire','کابل مستقیم'],['wifi','وای‌فای ورودی مستقیم']]);
-  const server=select('سرویس تست',[['cf','Cloudflare'],['fra','LibreSpeed · فرانکفورت']]);
+  const services={cf:'Cloudflare',my:'MyIPSpeed',fra:'LibreSpeed · فرانکفورت',auto:'خودکار · کمترین تأخیر'};
+  const server=select('سرویس تست',Object.entries(services));
   const mode=select('نوع تست',[['delay','فقط تأخیر'],['both','دانلود و آپلود'],['down','فقط دانلود'],['up','فقط آپلود']]);
   const budget=select('حجم کل',[]);
   const custom=add(controls,'label'),unit=add(custom,'span'),input=add(custom,'input');
@@ -212,8 +220,9 @@ return baseclass.extend({
    budget.parentElement.hidden=delay;
    hint.textContent=({browser:'وای‌فای یا کابل و VPN این دستگاه روی نتیجه اثر دارند.',router:'مسیر فعلی مودم با قوانین شبکه سنجیده می‌شود.',vpn:'درخواست از خروجی محلی PassWall 2 با قوانین VPN فعلی می‌گذرد.'})[path.value]||
     'فقط از ورودی انتخابیِ متصل استفاده می‌شود. اگر قطع باشد، تست انجام نمی‌شود.';
+   if(server.value==='auto')hint.textContent+=' پاسخ Cloudflare و MyIPSpeed را مقایسه می‌کنیم و تست را با سرویس کم‌تأخیرتر ادامه می‌دهیم.';
    cost.classList.toggle('bad',invalid);
-   cost.textContent=delay?'درخواست HTTPS بدون فایل، فقط با سربار ارتباط.':invalid?
+   cost.textContent=delay?(server.value==='auto'?'دو درخواست کوتاه HTTPS، بدون دانلود فایل.':'یک درخواست کوتاه HTTPS، بدون دانلود فایل.'):invalid?
     (server.value==='fra'?'عدد صحیح بین '+(mode.value==='both'?'۲':'۱')+' تا ۱۰۲۴ وارد کنید.':'بین ۰٫۰۱ تا ۱۰۰۰ مگابایت، حداکثر سه رقم اعشار وارد کنید.'):
     size.detail+'، به‌علاوهٔ سربار شبکه.'+(size.total>20*(server.value==='fra'?1048576:1000000)?' انتقال‌ها پشت سر هم انجام می‌شوند.':'');
    read.disabled=!ready||waiting||!!job||s.scanning||s.tune==='running';
@@ -232,31 +241,51 @@ return baseclass.extend({
    const router=path.value!=='browser',kind=mode.value,amounts=amount();
    if(kind!=='delay'&&!amounts)return;
    const libre=server.value==='fra',total=kind==='delay'?0:amounts.total;
-   const plan=[['delay',0]];
+   const plan=[];
    if(kind==='both')plan.push(['both_down',amounts.down],['both_up',amounts.total-amounts.down]);
    else if(kind!=='delay')plan.push([kind,amounts.total]);
-   const route=path.selectedOptions[0].textContent+(path.value==='router'?' · '+snapshot().source:'')+' · '+server.selectedOptions[0].textContent;
+   const route=path.selectedOptions[0].textContent+(path.value==='router'?' · '+snapshot().source:'');
    job={router,controller:null};
    clear();status.classList.remove('bad');paint();sync();
    document.addEventListener('visibilitychange',leave);
    window.addEventListener('pagehide',stop);
    let stage='',partial='';
    try{
-    const summary=[];
+    async function probe(target,step,chunk,progress){
+     if(job.stopped||!host.isConnected||document.hidden)throw Error();
+     job.controller=new AbortController();
+     const res=router?await measure(step,chunk.mb,path.value,target):
+      await browserProbe(step,chunk.size,job.controller,progress,target);
+     if(job.stopped||!host.isConnected||document.hidden)throw Error();
+     if(res?.error)throw Error(res.error);
+     if(!Number.isFinite(res?.ms)||res.ms<=0)throw Error();
+     return res;
+    }
+    // Compare only services with identical byte budgets. Pin both transfers
+    // to the winning service and never repeat a payload after a failure.
+    stage='سنجش تأخیر';
+    let target,delay=Infinity;
+    const candidates=server.value==='auto'?['cf','my']:[server.value];
+    for(const id of candidates){
+     status.textContent='در حال سنجش تأخیر '+services[id]+'…';
+     try{
+      const res=await probe(id,'delay',{mb:'0',size:0});
+      if(res.bytes!==0||res.partial)throw Error();
+      if(res.ms<delay){target=id;delay=res.ms;}
+     }catch(e){
+      if(job.stopped||e.message==='busy'||e.message==='route'||(!target&&id===candidates[candidates.length-1]))throw e;
+     }
+    }
+    values.delay.textContent=String(Math.round(delay));
+    const summary=[values.delay.textContent+' ms'];
     for(const [step,size] of plan){
      const key=step.replace('both_','');
-     stage={delay:'سنجش تأخیر',down:'دانلود',up:'آپلود'}[key];
-     status.textContent='در حال '+stage+'…';
+     stage=key==='down'?'دانلود':'آپلود';
+     status.textContent='در حال '+stage+' · '+services[target]+'…';
      let bytes=0,ms=0,estimate=false;
      const progress=n=>{if(!job.stopped&&size)status.textContent='در حال '+stage+' · '+Math.floor(100*(bytes+n)/size)+'٪';};
-     for(const chunk of transfers(step,step==='delay'?0:total,libre)){
-      if(job.stopped||!host.isConnected||document.hidden)throw Error();
-      job.controller=new AbortController();
-      const res=router?await measure(step,chunk.mb,path.value,server.value):
-       await browserProbe(step,chunk.size,job.controller,progress,server.value);
-      if(job.stopped||!host.isConnected||document.hidden)throw Error();
-      if(res?.error)throw Error(res.error);
-      if(!Number.isFinite(res?.ms)||res.ms<=0)throw Error();
+     for(const chunk of transfers(step,total,libre)){
+      const res=await probe(target,step,chunk,progress);
       if(res.partial){
        if(key!=='down'||!Number.isInteger(res.bytes)||res.bytes<16384||res.bytes>=chunk.size)throw Error();
        estimate=true;
@@ -268,19 +297,20 @@ return baseclass.extend({
       }
       if(bytes<size)progress(0);
      }
-     const value=size?(bytes*.008/ms).toFixed(2):String(Math.round(ms));
+     const value=(bytes*.008/ms).toFixed(2);
      values[key].textContent=(estimate?'≈ ':'')+value;
-     summary.push((key==='down'?'↓ ':key==='up'?'↑ ':'')+values[key].textContent+(size?' Mbps':' ms'));
+     summary.push((key==='down'?'↓ ':'↑ ')+values[key].textContent+' Mbps');
     }
     const row=add(rows,'div','spread xs-result');
-    add(row,'span','muted',new Date().toLocaleTimeString('fa-IR')+' · '+route+(kind==='delay'?'':' · '+amounts.title));
+    add(row,'span','muted',new Date().toLocaleTimeString('fa-IR')+' · '+route+' · '+services[target]+(kind==='delay'?'':' · '+amounts.title));
     add(row,'b','num',summary.join('  ·  '));
     rows.prepend(row);if(rows.childElementCount>3)rows.lastChild.remove();
     history.hidden=false;
-    status.textContent=partial||'تست تمام شد. تنظیمات شبکه تغییر نکرد.';
+    status.textContent=services[target]+' · '+(partial||'تست تمام شد. تنظیمات شبکه تغییر نکرد.');
    }catch(e){
     status.classList.toggle('bad',!job.stopped);
     status.textContent=job.stopped?'تست متوقف شد.':e.message==='busy'?'مودم مشغول است. کمی بعد امتحان کنید.':
+     e.message==='limit'?'سرویس به سقف درخواست رسیده است. کمی بعد امتحان کنید یا سرویس دیگری را انتخاب کنید.':
      e.message==='route'?'منبع انتخابی آماده نیست. وضعیت اتصال آن را بررسی کنید.':
      e.message==='timeout'?'مهلت '+stage+' تمام شد. حجم کمتر یا مسیر دیگر را انتخاب کنید.':
      stage+' کامل نشد. اتصال منبع را بررسی کنید یا سرویس دیگری را امتحان کنید.';

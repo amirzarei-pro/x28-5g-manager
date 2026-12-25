@@ -30,7 +30,7 @@ local function run()
  local d=json.parse(io.read(512) or '')
  if type(d)~='table' then return {error='invalid'} end
  local server=d.server or 'cf'
- if server~='cf' and server~='fra' then return {error='invalid'} end
+ if server~='cf' and server~='my' and server~='fra' then return {error='invalid'} end
  local libre=server=='fra'
  local size=amount(d,libre)
  if not size then return {error='invalid'} end
@@ -45,10 +45,14 @@ local function run()
  local path=route(d.source or 'router')
  if not path then return {error='route'} end
  local upload=d.kind=='up' or d.kind=='both_up'
- local cmd="nice -n 15 curl -q -fs4 --connect-timeout 3 --max-time 7 -o /dev/null --max-filesize "..math.max(upload and 0 or size,512)
+ local report=server=='my' and (upload or size==0)
+ local output=report and '-' or '/dev/null'
+ local cmd="nice -n 15 curl -q -fs4 --connect-timeout 3 --max-time 7 -o "..output.." --max-filesize "..math.max(upload and 0 or size,512)
  cmd=cmd..path
  local url
- if libre then
+ if server=='my' then
+  url='https://myipspeed.com/speedtest/'..(upload and 'upload' or size==0 and 'ping' or 'download?size='..size)
+ elseif libre then
   url='https://fra.speedtest.clouvider.net/backend/'..((upload or size==0) and 'empty.php?cors=true' or 'garbage.php?cors=true&ckSize='..(size/1048576))
  else
   url='https://speed.cloudflare.com/'..(upload and '__up' or '__down?bytes='..size)
@@ -56,11 +60,17 @@ local function run()
  if upload then
   cmd='head -c '..size..' /dev/zero | '..cmd.." -H 'Content-Type: text/plain' -H 'Expect:' -H 'Content-Length: "..size.."' -H 'Transfer-Encoding:' --upload-file - -X POST"
  end
- cmd=cmd.." -w '%{http_code} %{time_total} %{size_download} %{size_upload} %header{cf-meta-upload-bytes}' '"..url.."'"
+ cmd=cmd.." -w '"..(report and '\\n' or '').."%{http_code} %{time_total} %{size_download} %{size_upload} %header{cf-meta-upload-bytes}' '"..url.."'"
  local f=io.popen(cmd.." 2>/dev/null; echo \" $?\"")
  if not f then return {error='failed'} end
- local line=f:read(128) or ''
+ local line=f:read(report and 768 or 128) or ''
  f:close()
+ local body
+ if report then
+  body,line=line:match('^(.*)\n([^\n]+)%s*$')
+  if not line then return {error='failed'} end
+ end
+ if line:match('^429 ') then return {error='limit'} end
  local sec,down,up,received,code=line:match('^200 ([%d.]+) (%d+) (%d+) (%d*) (%d+)%s*$')
  sec=tonumber(sec)
  -- On curl timeout count only bytes actually received in a successful HTTP response.
@@ -68,9 +78,15 @@ local function run()
   return {bytes=tonumber(down),ms=sec*1000,partial=true}
  end
  if line:match(' 28%s*$') then return {error='timeout'} end
- if code~='0' or not sec or sec<=0 or tonumber(down)~=(upload and 0 or size) or (upload and (tonumber(up)~=size or not libre and tonumber(received)~=size)) then
-  return {error='failed'}
- end
+ if code~='0' or not sec or sec<=0 or tonumber(down)~=(report and #body or upload and 0 or size) then return {error='failed'} end
+ if upload then
+  if tonumber(up)~=size then return {error='failed'} end
+  if server=='cf' and tonumber(received)~=size then return {error='failed'} end
+  if report then
+   local ack=json.parse(body)
+   if type(ack)~='table' or ack.bytes~=size then return {error='failed'} end
+  end
+ elseif report and not body:match('^pong%s*$') then return {error='failed'} end
  return {bytes=size,ms=sec*1000}
 end
 local ok,res=pcall(run)

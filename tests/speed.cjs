@@ -14,6 +14,9 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
     rpc.declare=opts=>opts.method!=='speed'?declare(opts):async (kind,mb,source,server)=>{
      calls.push([kind,mb]);
      window.lastRoute=[source,server];
+     if(window.targets)targets.push([kind,server]);
+     if(window.unavailable===server)return {error:'failed'};
+     if(kind==='delay'&&server==='my')return {bytes:0,ms:50};
      if(window.partial&&kind==='both_down')return {bytes:495278,ms:7000,partial:true};
      if(window.fail)return {error:'busy'};
      const total=server==='fra'?Number(mb)*1048576:Math.round(Number(mb)*1e6);
@@ -26,6 +29,12 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
      return {bytes,ms:100};
     };
     window.fetch=async(url,opts)=>{
+     if(url.startsWith('https://myipspeed.com/speedtest/')){
+      await new Promise(r=>setTimeout(r,5));
+      if(url.endsWith('ping'))return new Response('pong');
+      if(url.endsWith('upload'))return new Response(JSON.stringify({bytes:opts.body.length-(window.badAck?1:0)}));
+      return new Response(new Uint8Array(Number(new URL(url).searchParams.get('size'))));
+     }
      const up=opts.method==='POST',size=up?opts.body.length:Number(new URL(url).searchParams.get('bytes'));
      calls.push([up?'up':'down',size]);
      if(window.slow)return new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(Error())));
@@ -51,6 +60,21 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    if(width===768)await page.locator('.xm').evaluate(e=>e.dataset.theme='dark');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.locator('#xm-pane-3').screenshot({path:'dist/speed'+width+'.png'});
+   await server.selectOption('auto');
+   await page.evaluate(()=>window.targets=[]);
+   await start.click();await stop.waitFor({state:'hidden'});
+   assert.deepEqual(await page.evaluate(()=>targets),[['delay','cf'],['delay','my'],['both_down','my'],['both_up','my']]);
+   assert.match(await status.innerText(),/MyIPSpeed/);
+   await page.evaluate(()=>{window.unavailable='my';window.targets=[];});
+   await start.click();await stop.waitFor({state:'hidden'});
+   assert.deepEqual(await page.evaluate(()=>targets),[['delay','cf'],['delay','my'],['both_down','cf'],['both_up','cf']]);
+   await page.evaluate(()=>{window.unavailable='';window.targets=null;});
+   await route.selectOption('browser');await server.selectOption('my');
+   await start.click();await stop.waitFor({state:'hidden'});
+   assert.match(await status.innerText(),/تست تمام شد/);
+   await page.evaluate(()=>window.badAck=true);await start.click();await stop.waitFor({state:'hidden'});
+   assert.match(await status.innerText(),/آپلود کامل نشد/);
+   await server.selectOption('cf');
    await route.selectOption('vpn');await volume.selectOption('custom');
    const custom=page.locator('.xs-controls input');
    for(const bad of ['1000.001','۱۰۰۱','-1','0','1e5','۰٫۰۰۱']){await custom.fill(bad);assert(await start.isDisabled());}

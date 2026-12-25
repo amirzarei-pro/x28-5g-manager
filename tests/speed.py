@@ -12,7 +12,9 @@ def request(kind,mb,line='',busy=False,locked=False,source=None,server=None,enab
  lua.execute("""
  package.loaded['nixio.fs']={access=function()return busy end,readfile=function()return nil end}
  package.loaded['nixio']={open=function()return {lock=function()return not locked end}end}
- package.loaded['luci.jsonc']={parse=function()return {kind=kind,mb=mb,source=source,server=server}end,stringify=function(r)return r end}
+ package.loaded['luci.jsonc']={parse=function(body)
+  if body~='' then return {bytes=tonumber(body:match('"bytes":(%d+)'))} end
+  return {kind=kind,mb=mb,source=source,server=server}end,stringify=function(r)return r end}
  package.loaded['nixio'].setgid=function()return true end
  package.loaded['nixio'].getgid=function()return 9912 end
  package.loaded['uci']={cursor=function()return {get=function(_,_,_,k)
@@ -34,7 +36,8 @@ def request(kind,mb,line='',busy=False,locked=False,source=None,server=None,enab
  if not g.command:
   assert g.out.error in ('invalid','busy','route')
  else:
-  assert ('https://fra.speedtest.clouvider.net/backend/' if server=='fra' else 'https://speed.cloudflare.com/') in g.command and '--max-time 7' in g.command
+  host={'fra':'fra.speedtest.clouvider.net/backend','my':'myipspeed.com/speedtest'}.get(server,'speed.cloudflare.com')
+  assert 'https://'+host+'/' in g.command and '--max-time 7' in g.command
  return g.out,g.command
 
 for k,m in [('delay','1'),('up','0'),('down','99'),('up','1;echo'),('delay',None),('bad','1')]:
@@ -73,4 +76,15 @@ r,c=request('both_down','3','200 2 2097152 0  0',source='wifi',server='fra')
 assert r.bytes==2097152 and 'if!apcli0' in c and 'ckSize=2' in c
 r,c=request('both_up','3','200 2 0 1048576  0',server='fra')
 assert r.bytes==1048576 and 'empty.php' in c
+r,c=request('delay','0','pong\n200 0.3 4 0  0\n',server='my')
+assert r.ms==300 and r.bytes==0 and '/ping' in c
+assert request('delay','0','oops\n200 0.3 4 0  0\n',server='my')[0].error=='failed'
+assert request('delay','0','\n429 0.3 0 0  22\n',server='my')[0].error=='limit'
+r,c=request('both_down','0.1','200 1.25 80000 0  0\n',server='my')
+assert r.bytes==80000 and 'download?size=80000' in c and '-o /dev/null' in c
+for ack in ['{"bytes":20000,"elapsedMs":19}','{"bytes":19000}','{}']:
+ r,c=request('both_up','0.1',ack+f'\n200 1.2 {len(ack)} 20000  0\n',server='my')
+ assert '/upload' in c and '--max-filesize 512' in c
+ assert r.bytes==20000 if '20000' in ack else r.error=='failed'
+assert request('down','1',server='auto')[0].error=='invalid'
 print('Manual speed RPC budgets, lock, busy state, transfer integrity and invalid inputs passed')
