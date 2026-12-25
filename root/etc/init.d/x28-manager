@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+START=98
+start() {
+    if [ -s /etc/x28-uplink-trial/id ]; then
+        /usr/libexec/x28-manager/uplink-transition boot </dev/null >/dev/null 2>&1 &
+    elif [ -s /etc/x28-uplink.json ]; then
+        /etc/init.d/x28-uplink start
+    fi
+    if [ -s /etc/x28-manager.pending ]; then
+        /usr/libexec/x28-manager/service boot </dev/null >/dev/null 2>&1 &
+    fi
+    return 0
+}

@@ -1,0 +1,651 @@
+'use strict';
+'require view';
+'require rpc';
+'require poll';
+
+var call = {};
+['status','signal','trial','keep','undo','tune'].forEach(function(k){
+ call[k]=rpc.declare({object:'x28.manager',method:k,params:({status:['scores','resources'],trial:['payload'],keep:['id'],undo:['id'],tune:['action']})[k]||[],reject:true});
+});
+return view.extend({
+ handleSaveApply:null,handleSave:null,handleReset:null,
+ render:function(){
+ const el=(tag,cls,text)=>{let n=document.createElement(tag); if(cls)n.className=cls; if(text!=null)n.textContent=text; return n;};
+ const add=(to,tag,cls,text)=>{let n=el(tag,cls,text);to.appendChild(n);return n;};
+ const root=el('div','xm'); root.dir='rtl';root.lang='fa';
+ const writable=L.hasViewPermission()===true;
+ const button=(to,label,fn,cls='')=>{let b=add(to,'button',cls,label);b.type='button';b.onclick=fn;return b;};
+ const labels={auto:'خودکار', '4g':'فقط 4G','5g':'فقط 5G',sa:'5G SA',nsa:'5G NSA',prefer:'اولویت 5G',both:'بازنشانی NR'};
+ const detail={auto:'انتخاب خودکار بین 4G و 5G', '4g':'فقط LTE و LTE Advanced', '5g':'فقط NR، بدون تکیه به 4G',
+ sa:'آزمایشی • فقط NR مستقل. تأیید به اتصال NR نیاز دارد.',
+ nsa:'آزمایشی • 5G با تکیه به LTE. اتصال فقط 4G هم ممکن است. تأیید به EN-DC نیاز دارد.',
+ prefer:'آزمایشی • اولویت NR با امکان بازگشت به LTE. مقدار اولویت باید قابل خواندن باشد.',
+ both:'آزمایشی • اجازهٔ هر دو حالت SA و NSA و بازگرداندن اولویت قبلی'};
+ const errors={operator:'اپراتور مجاز را از نتایج اسکن انتخاب کنید.',band:'باندهای معتبر را انتخاب کنید.',sdl:'B32 به یک باند اصلی نیاز دارد.',cell:'مقدار EARFCN یا PCI با حالت انتخابی سازگار نیست.',busy:'مودم مشغول است یا تغییر شبکه ذخیره نشده است. کمی بعد امتحان کنید.',unsupported:'این اتصال WAN پشتیبانی نمی‌شود.',changed:'تنظیمات تغییر کرده است. صفحه را تازه کنید.',experimental:'این نسخه برای کنترل آزمایشی تأیید نشده است.',pref:'اولویت قبلی از مودم خوانده نشد. تغییری انجام نشد.',apply:'اعمال ناموفق بود. تنظیمات قبلی بازگردانده شد.',verify:'اتصال یا حالت مورد درخواست هنوز تأیید نشده است. وضعیت را بررسی کنید.',watch:'تایمر بازگشت آغاز نشد.',tune:'عملیات بهینه‌سازی انجام نشد.',restore:'بازگشت کامل نشد. وضعیت WAN را بررسی و بازگشت را دوباره امتحان کنید.',conflict:'تنظیمات WAN بیرون از پنل تغییر کرده است. برای جلوگیری از بازنویسی، بازگشت متوقف شد.',unavailable:'اطلاعات رادیو در دسترس نیست.',backend:'پاسخ معتبر از سرویس دریافت نشد.'};
+ const rats={lte:'4G',lte_ca:'4G+',endc:'5G NSA',nr:'5G NR'};
+ const bands={lte:[1,3,5,7,8,20,28,32,38,40,41,42,43],nr:[1,3,5,7,8,20,28,38,40,41,77,78]};
+ const list=v=>Array.isArray(v)?v.map(String):typeof v==='string'?v.split(/\s+/).filter(Boolean):[];
+ const val=(n,u='')=>typeof n==='number'&&Number.isFinite(n)?n+u:'—';
+ let lastUse=Date.now(),lastPoll=0,lastRadio=0;
+ let s={},radio={},draft=null,base=null,prev=null,hist=[],msg,waiting=false,reading=false,polling=false,ready=false;
+ const css=add(root,'style');css.textContent=`@font-face{font-family:XM;src:url("${L.resource('x28-manager/x28-persian.woff2')}") format("woff2");font-weight:100 900;font-display:swap}
+.xm{
+ --paper:#fff;--panel:#f4f7fb;--soft:#e9eff6;--ink:#112a43;--sub:#475e74;--line:#d6e0eb;--edge:#798da2;
+ --brand:#1158b4;--pond:#124e9c;--tint:#e2efff;--ok:#08614f;--positive:#dcf6ee;--danger:#a32a19;--negative:#ffebe7;--caution:#774407;--warn:#fff2d6;
+ --surface:#edf5ff;--lte:#a34a08;--nr:#00716d;--focus:#0075c4;--gap:16px;--pad:22px;--curve:7px;--shadow:0 2px 5px #0b29430d;
+ font:14px/1.75 XM,Tahoma,sans-serif;font-variant-numeric:tabular-nums;direction:rtl;text-align:right;color:var(--ink);background:var(--paper);color-scheme:light;
+ max-width:1160px;margin:14px auto;isolation:isolate;container-type:inline-size;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow-wrap:anywhere
+}
+.xm[data-theme=dark]{
+ --paper:#122134;--panel:#182a40;--soft:#203650;--ink:#eef5ff;--sub:#bdcede;--line:#354c64;--edge:#7992ac;
+ --brand:#2361b8;--pond:#93c6ff;--tint:#1c3c60;--ok:#86e7cd;--positive:#163f3d;--danger:#ffb6a6;--negative:#4b2929;--caution:#ffda94;--warn:#403324;
+ --surface:#0a1c2e;--lte:#ffbd75;--nr:#50e4d1;--focus:#71caff;--shadow:none;color-scheme:dark
+}
+.xm,.xm *{box-sizing:border-box}
+.xm [hidden]{display:none!important}
+.xm .rowx,.xm .spread{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.xm .spread{justify-content:space-between}
+.xm .muted{color:var(--sub);font-size:13px}
+.xm .num{font-family:Arial,sans-serif;display:inline-block;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.xm button,.xm input,.xm select,.xm textarea{
+ border:1px solid var(--edge);border-radius:var(--curve);margin:0;padding:7px 12px;background:var(--paper);box-shadow:none;text-shadow:none;
+ font:500 14px/1.6 XM,Tahoma,sans-serif;color:var(--ink);cursor:pointer;width:auto;max-width:100%;min-width:0;height:auto
+}
+.xm button,.xm select,.xm input:not([type=checkbox]):not([type=file]),.xm summary,.xm .xir label,.xm .vactions a{min-height:44px;min-width:44px}
+.xm input,.xm textarea{cursor:text}
+.xm input::placeholder,.xm textarea::placeholder{color:var(--sub);opacity:1}
+.xm select{padding-inline-end:28px;appearance:auto;background-image:none}
+.xm select option{background:var(--paper);color:var(--ink)}
+.xm :is(button,input,select,summary,textarea,a):focus-visible,.xm .xdrop:focus-within{outline:3px solid var(--focus);outline-offset:2px;position:relative;z-index:1}
+.xm [aria-invalid=true]{border-color:var(--danger)}
+.xm button.on,.xm button.primary{background:var(--brand);border-color:var(--brand);color:white;font-weight:700}
+.xm button.primary{padding-inline:18px}
+.xm button:disabled{opacity:.63;cursor:default}
+@media(hover:hover){.xm button:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--focus)}}
+@media(prefers-reduced-motion:no-preference){.xm button{transition:background-color .12s,border-color .12s}}
+@media(prefers-reduced-motion:reduce){.xm *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.xm .topbar{padding:10px var(--pad)}
+.xm .theme-btn{display:grid;place-items:center;padding:0;width:44px;color:var(--pond);border-color:var(--line);background:var(--panel)}
+.xm .theme-btn[aria-pressed=true] .moon,.xm .theme-btn[aria-pressed=false] .sun{display:none}
+.xm .titlex{font:700 21px/1.2 Arial;letter-spacing:-.7px;direction:ltr}
+.xm .mark{width:27px;height:27px;color:var(--pond)}
+.xm .icon{width:18px;height:18px;vertical-align:middle;flex-shrink:0}
+.xm .modelx{font:700 13px monospace;letter-spacing:1px;color:var(--sub);border-inline-start:1px solid var(--line);padding-inline-start:12px}
+.xm .refreshx,.xm .exitip{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;color:var(--pond);border-color:transparent}
+.xm .exits{min-width:0;justify-content:center;gap:6px}
+.xm .exitip{background:var(--panel);color:var(--ink);min-width:155px;padding:6px 10px;justify-content:space-between}
+.xm .exitip b{font:600 13px/1.35 monospace}
+.xm .tunnelip{color:var(--ok);background:var(--positive)}
+.xm .tunnelip.same{color:var(--caution);background:var(--warn)}
+.xm .hero{background:var(--surface);color:var(--ink);border-block:1px solid var(--line);display:grid;grid-template-columns:46% minmax(0,1fr)}
+.xm .sky,.xm .trend{min-width:0;padding:20px var(--pad)}
+.xm .sky{border-inline-end:1px solid var(--line)}
+.xm .tag{font-size:13px;color:var(--ok);display:flex;gap:9px;align-items:center}
+.xm .tag:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px var(--positive)}
+.xm .tag.off{color:var(--danger)}.xm .tag.off:before{box-shadow:0 0 0 4px var(--negative)}
+.xm .tech{display:block;font:700 clamp(30px,4.4cqw,46px)/1.18 Arial;letter-spacing:-1.5px;text-align:right;margin:9px 0 7px;min-height:1.18em}
+.xm .identity .muted{min-height:1.75em}
+.xm .identity .spread{gap:6px 18px}
+.xm .trend b{font-size:14px;color:inherit}
+.xm .trend canvas{width:100%;height:110px;display:block;margin-top:7px}
+.xm .trend .num{font-size:13px}
+.xm .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border-bottom:1px solid var(--line);padding:var(--gap) 0}
+.xm .tile{min-width:0;padding:0 var(--pad);border-inline-end:1px solid var(--line)}
+.xm .tile:last-child{border:0}
+.xm .tile .muted{display:flex;align-items:center;gap:7px}
+.xm .tile .icon{color:var(--pond)}
+.xm .tile b{display:block;font-size:clamp(18px,2.3cqw,24px);line-height:1.35;margin:5px 0 2px;letter-spacing:-.4px;text-align:right}
+.xm .tile small{color:var(--sub);font:12px/1.5 monospace}
+.xm .tabsx{display:grid;grid-template-columns:repeat(8,auto);border-bottom:1px solid var(--line);padding:0 10px}
+.xm .tabsx button,.xm .tabsx button.on{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--sub);padding:12px 3px 10px;border-radius:0;border-bottom:3px solid transparent;font-size:14px;overflow-wrap:normal;word-break:normal;line-height:1.5}
+.xm .tabsx button.on{border-color:var(--pond);color:var(--pond);font-weight:800}
+.xm .tabsx button:hover{background:var(--panel);color:var(--pond)}
+.xm .pane,.xm .spectrum,.xm .rail{padding:var(--pad);min-width:0}
+.xm .editor{display:grid;grid-template-columns:minmax(0,1fr) 28%;padding:0}
+.xm .rail{background:var(--panel);border-inline-start:1px solid var(--line)}
+.xm .labelx{font-weight:800;font-size:16px}
+.xm .line{height:1px;background:var(--line);margin:20px 0}
+.xm .modes{display:flex;margin:12px 0 9px;gap:5px;flex-wrap:wrap}
+.xm .modes button{flex:1 1 auto;white-space:nowrap;background:var(--soft);border:0;color:var(--ink);padding:7px}
+.xm .modes button.on,.xm .chips button.on{background:var(--brand);color:white}
+.xm .modes button.lab:after,.xm .dotx{display:inline-block;content:'';width:7px;height:7px;background:#df8521;border-radius:50%;margin-inline-start:5px;vertical-align:middle}
+.xm .modes button.on:after{background:#ffda82}
+.xm .modes+.muted{min-height:24px}
+.xm .labnote{display:flex;align-items:center;gap:7px;color:var(--sub);font-size:13px}
+.xm .freq button,.xm .freq select{font-size:13px;padding-inline:9px}
+.xm .freq button{color:var(--pond);border:0;background:var(--tint)}
+.xm .freq .rowx{gap:6px}
+.xm .freqTitle{display:flex;gap:10px;align-items:center}
+.xm .freqTitle small{font:12px monospace;color:var(--sub)}
+.xm .chips{display:grid;direction:ltr;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:5px;margin:12px 0 6px}
+.xm .chips button{border-radius:5px;background:var(--panel);color:var(--ink);font:700 14px/1.25 Arial;padding:8px 0 6px;border:1px solid var(--line);direction:ltr}
+.xm .chips button:after{content:attr(data-mhz);display:block;color:var(--sub);font:12px/1.4 monospace;margin-top:4px}
+.xm .chips button.on{border-color:var(--brand)}
+.xm .chips button.on:after{color:#eef6ff}
+.xm .chips.deny button.on{background:#9b331e;border-color:#9b331e}
+.xm .rail input{width:100%;text-align:left;font-size:15px;padding-inline:7px}
+.xm .lockrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:12px 0}
+.xm .recipe{border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;gap:8px;font-size:13px}
+.xm .recipe strong{color:var(--pond);direction:ltr;font-size:14px;text-align:left;min-width:0}
+.xm .rail .labelx{margin-bottom:10px}
+.xm .footx{padding:14px var(--pad);background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 12px 12px}
+.xm .actionsx{flex-direction:row-reverse}
+.xm .notice{background:var(--warn);color:var(--caution);padding:14px var(--pad)}
+.xm .notice.good{color:var(--ok);background:var(--positive)}
+.xm .notice.warn{color:var(--danger);background:var(--negative)}
+.xm .notice .rowx{margin-top:10px}
+.xm .scrollx{min-width:0}
+.xm table{margin:10px 0 0;width:100%;border-collapse:collapse}
+.xm td,.xm th{padding:10px;text-align:center;background:var(--paper);color:var(--ink);border:0;border-bottom:1px solid var(--line)}
+.xm th{background:var(--panel);color:var(--sub)}
+.xm .scrollx pre{font:13px/1.7 monospace;direction:ltr;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);color:var(--ink);padding:10px}
+.xm .pane>.muted{margin:8px 0 16px}.xm .pane>.notice{margin:12px 0}
+@container(max-width:1000px){
+ .xm .editor{grid-template-columns:minmax(0,1fr) 252px}
+ .xm .rail,.xm .spectrum{padding:16px}
+ .xm .tabsx button,.xm .tabsx button.on{font-size:13px;gap:4px}
+ .xm .tabsx .icon{width:16px}
+}
+@container(max-width:900px){
+ .xm .editor{display:block}
+ .xm .rail{border:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:20px}
+ .xm .rail>.line{display:none}
+ .xm .exits{order:3;flex:1 0 100%}.xm .exitip{flex:1}
+ .xm .tabsx{grid-template-columns:repeat(4,1fr);padding:0}
+ .xm .tabsx button,.xm .tabsx button.on{padding-block:9px 6px}
+ .xm .tile,.xm .sky,.xm .trend{padding-inline:15px}
+}
+@container(max-width:675px){
+ .xm table,.xm tbody{display:block}
+ .xm tr:first-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .xm tr:not(:first-child){display:grid;grid-template-columns:1fr 1fr;border-block-start:1px solid var(--line);padding:8px 0;align-items:center;gap:5px 12px}
+ .xm tr td{display:flex;justify-content:space-between;align-items:center;padding:4px 0;background:transparent;border:0;direction:ltr;font:13px Arial,XM}
+ .xm tr td:after{content:attr(data-label);font:12px XM,Arial;color:var(--sub)}
+ .xm tr td:first-child{grid-column:span 2;direction:rtl;justify-content:start;font:700 14px XM,Tahoma;color:var(--pond)}
+ .xm tr td:first-child:after,.xm tr td:last-child:after{display:none}
+ .xm tr td:last-child{grid-column:span 2}.xm tr td button{width:100%}
+ .xm .hero{grid-template-columns:100%}
+ .xm .sky,.xm .trend{padding:13px 16px;border:0}
+ .xm .trend{border-top:1px solid var(--line);padding-block:10px}
+ .xm .trend canvas{height:70px;margin-top:3px}
+ .xm .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0;padding:12px 0}
+ .xm .tile:nth-child(2){border:0}
+ .xm .rail{display:block}.xm .rail>.line{display:block}
+ .xm .tabsx .icon{display:none}
+ .xm .topbar{padding:9px 12px;gap:6px}
+ .xm .modelx,.xm .topbar .muted{display:none}
+ .xm .topbar .rowx{gap:6px}
+ .xm .titlex{font-size:18px}
+ .xm .pane:not(.editor),.xm .spectrum,.xm .rail,.xm .footx{padding:14px}
+ .xm .freq .rowx{width:100%}.xm .freq select{flex:1 1 auto}
+ .xm .modes{display:grid;grid-template-columns:repeat(3,1fr)}
+ .xm .modes button{font-size:13px;padding:6px 2px}
+ .xm .modes button:last-child{grid-column:span 3}
+ .xm .actionsx{width:100%;justify-content:space-between}
+ .xm input:not([type=checkbox]),.xm select,.xm textarea{font-size:16px}
+}
+@container(max-width:425px){
+ .xm .tabsx button,.xm .tabsx button.on{font-size:12px;min-height:50px;padding:4px 3px 2px}
+ .xm .tile .muted{font-size:12px;gap:4px}.xm .tile{padding-inline:10px}
+ .xm .exitip{flex-basis:100%}.xm .refreshx{padding-inline:5px}
+}
+`;
+ function svg(to,cls,box,body){
+  const node=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  node.setAttribute('viewBox',box);node.setAttribute('class',cls);node.setAttribute('aria-hidden','true');
+  node.innerHTML=body;to.appendChild(node);return node;
+ }
+ const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M5 3h14v18l-7-5-7 5z','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
+ function icon(to,i){let n=svg(to,'icon','0 0 24 24','<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'+paths[i]+'"/>');to.prepend(n);}
+ const head=add(root,'div','spread topbar'),brand=add(head,'div','rowx');
+ svg(brand,'mark','0 0 32 32','<path fill="currentColor" d="M0 27L7 15h6L6 27zm9 0L20 8h6L15 27zm9 0 8-13h6l-8 13z"/><circle cx="11" cy="8" r="4" fill="#119582"/>');
+ add(brand,'div','titlex','5G Manager');add(brand,'span','modelx','X28');
+ const exits=add(head,'div','rowx exits');
+ function pill(label,cls){
+  const b=button(exits,'',()=>checkIP(),'exitip '+cls);
+  add(b,'span','',label);const value=add(b,'b','num','…');value.setAttribute('aria-live','polite');
+  b.title='بررسی دوبارهٔ IP عمومی با Cloudflare';
+  return {b,value};
+ }
+ const srcNames={sim:'سیم‌کارت',wire:'کابل',wifi:'وای‌فای',none:'بدون مسیر'};
+ const sim=pill('سیم‌کارت','simip'),tunnelIP=pill('VPN','tunnelip');
+ tunnelIP.b.hidden=true;
+ let lastSource;
+ const publicIP=rpc.declare({object:'x28.manager',method:'egress',reject:true,nobatch:true});
+ let lookup=0;
+ async function checkIP(){
+  const seq=++lookup;
+  sim.b.disabled=tunnelIP.b.disabled=true;
+  sim.value.textContent=tunnelIP.value.textContent='…';
+  let data={};
+  try{data=await publicIP()||{};}catch(e){}
+  if(seq!==lookup)return;
+  if(data.source)sim.b.querySelector('span').textContent=srcNames[data.source];
+  sim.value.textContent=data.sim||'تلاش دوباره';
+  tunnelIP.b.hidden=!data.enabled;
+  tunnelIP.value.textContent=data.vpn||'نامشخص';
+  const same=!!data.vpn&&data.vpn===data.sim;
+  tunnelIP.b.classList.toggle('same',same);
+  tunnelIP.b.title=same?'هر دو مسیر یک IP دارند. قوانین مسیر را بررسی کنید.':'IP مسیر VPN • بررسی دوباره با Cloudflare';
+  sim.b.disabled=tunnelIP.b.disabled=false;
+ }
+ checkIP();
+ const themeKey='x28.manager.theme';
+ let chartColors;
+ const tools=add(head,'div','rowx'),fresh=add(tools,'span','muted');
+ icon(button(tools,'تازه‌سازی',()=>{checkIP();refresh(true);},'refreshx'),4);
+ const theme=button(tools,'',()=>{
+  const value=root.dataset.theme==='dark'?'light':'dark';
+  setTheme(value);
+  try{localStorage.setItem(themeKey,value);}catch(e){}
+  plot();
+ },'theme-btn');
+ theme.setAttribute('aria-label','حالت تیره');
+ svg(theme,'icon moon','0 0 24 24','<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>');
+ svg(theme,'icon sun','0 0 24 24','<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></g>');
+ function setTheme(value){
+  const dark=value==='dark';
+  root.dataset.theme=dark?'dark':'light';
+  theme.setAttribute('aria-pressed',dark);
+  theme.title=dark?'انتخاب تم روشن':'انتخاب تم تیره';
+  chartColors=null;
+ }
+ let savedTheme;
+ try{savedTheme=localStorage.getItem(themeKey);}catch(e){}
+ setTheme(savedTheme);
+ const hero=add(root,'div','hero'),sky=add(hero,'div','sky'),trend=add(hero,'div','trend');
+ const primary=add(sky,'div','identity'),connection=add(primary,'div','spread');
+ const badge=add(connection,'span','tag off','در حال بررسی WAN…'),source=add(connection,'span','muted');
+ badge.setAttribute('role','status');
+ const tech=add(primary,'div','tech','—');tech.dir='ltr';
+ const desc=add(primary,'div','spread','در حال خواندن اطلاعات رادیو…'),ca=add(primary,'div','muted');
+ const chartHead=add(trend,'div','spread');add(chartHead,'b','','روند سیگنال (dBm)');
+ const legends=add(chartHead,'div','rowx');add(legends,'span','num','● LTE').style.color='var(--lte)';add(legends,'span','num','● NR').style.color='var(--nr)';
+ const canvas=add(trend,'canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','روند تغییر RSRP برحسب dBm');
+ const stats=add(root,'div','stats');
+ function tile(title,i){const n=add(stats,'div','tile');icon(add(n,'div','muted',title),i);return [add(n,'b','num','—'),add(n,'small','num','')];}
+ const lte=tile('سیگنال LTE',5),nr=tile('سیگنال 5G',5),down=tile('دانلود لحظه‌ای',6),up=tile('آپلود لحظه‌ای',7);
+ const trialBox=add(root,'div','notice');trialBox.hidden=true;
+ const timer=add(trialBox,'div'),trialActions=add(trialBox,'div','rowx');
+ const keep=button(trialActions,'اتصال را بررسی کردم، نگه دار',()=>act('keep',s.trial.id),'primary');
+ const undo=button(trialActions,'بازگشت فوری',()=>act('undo',s.trial.id));
+ msg=add(root,'div','notice');msg.hidden=true;msg.setAttribute('role','status');
+ const tell=(text,kind='')=>{msg.className='notice '+kind;msg.textContent=text||'';msg.hidden=!text;if(text&&kind==='warn')msg.scrollIntoView({block:'nearest'});};
+ paths.push('M3 5h18v12H9l-6 4zM4 6l8 6 8-6');
+ let mail=null,opening=false;
+ async function openMail(){
+  if(mail||opening)return;
+  opening=true;inbox.textContent='در حال آماده‌سازی…';
+  try{
+   const module=await L.require('x28-manager.messages');
+   inbox.textContent='';
+   if(!inbox.hidden)mail=module.mount(inbox,{add,button,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
+  }catch(e){inbox.textContent='بارگیری پیام‌ها انجام نشد. صفحه را تازه کنید.';}
+  finally{opening=false;}
+ }
+ paths.push('M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6');
+ let vpn=null,openingVPN=false;
+ async function openVPN(){
+  if(vpn){vpn.refresh();return;}
+  if(openingVPN)return;
+  openingVPN=true;tunnel.textContent='در حال دریافت وضعیت…';
+  try{
+   const module=await L.require('x28-manager.vpn');
+   tunnel.textContent='';
+   if(!tunnel.hidden)vpn=module.mount(tunnel,{add,button,checkIP,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
+  }catch(e){tunnel.textContent='بارگیری VPN انجام نشد. صفحه را تازه کنید.';}
+  finally{openingVPN=false;}
+ }
+ const chipIcon=paths.push('M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3')-1;
+ let monitor=null,loadingMonitor=false;
+ async function openMonitor(){
+  if(loadingMonitor)return;
+  if(!monitor){
+   loadingMonitor=true;resources.textContent='در حال دریافت اطلاعات مودم…';
+   try{
+    const module=await L.require('x28-manager.resources');
+    resources.textContent='';
+    monitor=module.mount(resources,{add});
+   }catch(e){resources.textContent='بارگیری بخش منابع انجام نشد. صفحه را تازه کنید.';return;}
+   finally{loadingMonitor=false;}
+  }
+  if(!resources.hidden){monitor.reset();refresh(false);}
+ }
+ paths.push('M2 12h20M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 2q-9 10 0 20q9-10 0-20');
+ let uplink=null,openingUp=false;
+ async function openUp(){
+  if(openingUp)return;
+  openingUp=true;
+  try{
+   if(!uplink){
+    const m=await L.require('x28-manager.uplink');
+    upstream.textContent='';
+    uplink=m.mount(upstream,{add,button,show,cell:()=>({plmn:s.config?.plmn,mode:s.policy?.nr||(s.policy?.original?'prefer':s.config?.netmode)}),radio:()=>radio,
+     canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running',
+     changed:()=>{refresh(false);checkIP();},
+     applyRadio:(plmn,mode)=>{
+      if(!ready||waiting||s.trial||s.switching||s.scanning||!s.config)return;
+      if(!radio.experimental&&['sa','nsa','both','prefer'].includes(mode))return tell(errors.experimental,'warn');
+      const old=draft,original=base;loadConfig();draft.plmn=plmn;draft.mode=mode;
+      if(mode==='sa'||mode==='5g')draft.celllock='';
+      drawForm();start();
+      if(!waiting){draft=old;base=original;drawForm();}
+     }});
+   }
+   if(!upstream.hidden)await uplink.refresh();
+  }catch(e){upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
+  finally{openingUp=false;}
+ }
+ const tabs=add(root,'nav','tabsx'),panes=[],tabBtns=[];
+ tabs.setAttribute('aria-label','بخش‌های مدیریت مودم');
+ tabs.onkeydown=e=>{
+  const i=tabBtns.indexOf(e.target);if(i<0)return;
+  const n=tabBtns.length,j=({ArrowLeft:(i+1)%n,ArrowRight:(i+n-1)%n,Home:0,End:n-1})[e.key];
+  if(j!=null){e.preventDefault();tabBtns[j].focus();}
+ };
+ function tab(title){let i=panes.length,p=add(root,'div','pane');panes.push(p);tabBtns.push(button(tabs,title,()=>show(i)));p.id='xm-pane-'+i;p.setAttribute('role','region');p.setAttribute('aria-label',title);
+ tabBtns[i].setAttribute('aria-controls',p.id);icon(tabBtns[i],i>=4?chipIcon+i-6:i);return p;}
+ function show(i){
+  if(mail&&mail.busy()&&i!==4||vpn&&vpn.busy()&&i!==5)return;
+  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3&&ready)refresh(false);if(i===1)drawCells();
+  if(mail)mail.visible(i===4);
+  if(i===4)openMail();
+  if(i===5)openVPN();else if(vpn)vpn.clear();
+  if(i===6)openMonitor();
+  if(i===7)openUp();else if(uplink)uplink.leave();
+  foot.hidden=i>=4||!!s.trial||s.tune==='running';
+ }
+ const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),profiles=tab('پروفایل‌ها'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
+ editor.classList.add('editor');
+ const settings=add(editor,'div','spectrum'),rail=add(editor,'aside','rail'),recipe=add(rail,'div');
+ const heading=(p,t)=>add(p,'div','labelx',t);
+ const line=p=>add(p,'div','line');
+ const modeHead=add(settings,'div','spread');heading(modeHead,'حالت شبکه');const applied=add(modeHead,'span','muted');
+ const modes=add(settings,'div','modes'),modeBtns={};
+ for(const k of Object.keys(labels)){
+  modeBtns[k]=button(modes,labels[k],()=>{
+   if(!draft)return;draft.mode=k;if(k==='sa'||k==='5g') draft.celllock='';drawForm();
+  });
+  if(['sa','nsa','prefer','both'].includes(k))modeBtns[k].classList.add('lab');
+ }
+ const help=add(settings,'div','muted');
+ const labNote=add(settings,'div','labnote','گزینه‌های دارای نقطهٔ نارنجی آزمایشی‌اند.');
+ labNote.prepend(el('i','dotx'));
+ const mhz={1:2100,3:1800,5:850,7:2600,8:900,20:800,28:700,32:1500,38:2600,40:2300,41:2500,42:3500,43:3700,77:3700,78:3500};
+ const groups={};
+ for(const prefix of ['lte','nr']){
+  line(settings);
+  const row=add(settings,'div','spread freq'),label=add(row,'div','freqTitle');heading(label,prefix==='lte'?'باندهای 4G':'باندهای 5G');add(label,'small','num',prefix.toUpperCase()+' / MHz');
+  const controls=add(row,'div','rowx'),k=prefix+'band_',btns={};
+  if(prefix==='lte')for(const duplex of ['FDD','TDD']){
+   button(controls,duplex+' فقط',()=>{if(!draft)return;draft.mode='4g';draft.celllock='';draft[k+'mode']='allow';draft[k+'list']=bands.lte.filter(b=>duplex==='FDD'?b<32:b>32).map(String);drawForm();});
+  }
+  const sel=add(controls,'select');sel.setAttribute('aria-label','نحوهٔ انتخاب باندهای '+prefix.toUpperCase());
+  ['بدون محدودیت','فقط باندهای انتخابی','به‌جز باندهای انتخابی'].forEach((v,i)=>add(sel,'option','',v).value=['none','allow','deny'][i]);
+  sel.onchange=()=>{if(!draft)return;draft[k+'mode']=sel.value;if(sel.value==='none')draft[k+'list']=[];drawForm();};
+  const wrap=add(settings,'div','chips');
+  for(const v of bands[prefix].map(String).sort((a,b)=>mhz[a]-mhz[b])){
+   btns[v]=button(wrap,(prefix==='lte'?'B':'n')+v,()=>{
+    if(!draft)return;const a=draft[k+'list'],i=a.indexOf(v);
+    if(i<0)a.push(v);else a.splice(i,1);
+    if(!a.length)draft[k+'mode']='none';else if(draft[k+'mode']==='none')draft[k+'mode']='allow';
+    drawForm();
+   });
+   const title=btns[v].textContent;
+   btns[v].dataset.mhz=mhz[v];btns[v].title=title+' · '+mhz[v]+' MHz · '+(v==32?'SDL':v<32?'FDD':'TDD');
+   btns[v].setAttribute('aria-label',title);btns[v].setAttribute('aria-description',mhz[v]+' مگاهرتز');
+  }
+  groups[prefix]={sel,btns,wrap};
+ }
+ add(settings,'div','muted','تجمیع باندها به دکل و مودم بستگی دارد. در حالت NSA یک باند LTE هم لازم است.');
+ heading(recipe,'ترکیب انتخابی');
+ const picks=['حالت شبکه','باندهای LTE','باندهای NR'].map(label=>{
+  const row=add(recipe,'div','recipe');add(row,'span','',label);return add(row,'strong','','—');
+ });
+ line(rail);
+ const cellRow=add(rail,'div');heading(cellRow,'قفل سلول LTE');
+ const lockRow=add(cellRow,'div','lockrow'),lock=add(lockRow,'input','num');lock.placeholder='EARFCN:PCI';lock.maxLength=9;lock.setAttribute('aria-label','EARFCN:PCI');
+ const lockHint=add(cellRow,'div','muted','شمارهٔ کانال و شناسهٔ سلول را مانند 1500:216 وارد کنید یا از فهرست سلول‌ها انتخاب کنید.');
+ lockHint.id='xm-lock-hint';lock.setAttribute('aria-describedby',lockHint.id);lock.dir='ltr';
+ const lockText=lockHint.textContent;
+ function checkCell(){
+  const v=lock.value.trim(),m=/^(0|[1-9]\d{0,4}):(0|[1-9]\d{0,2})$/.exec(v);
+  const valid=!v||!!(m&&+m[1]<=46589&&+m[2]<=503);
+  if(lock.getAttribute('aria-invalid')===String(!valid))return valid;
+  lock.setAttribute('aria-invalid',!valid);
+  lockHint.textContent=valid?lockText:'کانال باید بین ۰ و ۴۶۵۸۹ و PCI بین ۰ و ۵۰۳ باشد. نمونه 1500:216';
+  lockHint.style.color=valid?'':'var(--danger)';return valid;
+ }
+ lock.oninput=()=>{if(!draft)return;lock.value=lock.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));draft.celllock=lock.value.trim();if(lock.getAttribute('aria-invalid')==='true')checkCell();};
+ lock.onblur=checkCell;
+ button(lockRow,'رفع قفل',()=>{if(!draft)return;draft.celllock='';drawForm();});
+ 
+ const foot=add(root,'div','spread footx');
+ const summary=add(foot,'span','muted');const actions=add(foot,'div','rowx actionsx');
+ button(actions,'لغو ویرایش',()=>{if(s.config){loadConfig();tell('');}});
+ const apply=button(actions,'آزمایش و اعمال',()=>start(),'primary');
+ function normalize(c){
+  const d={mode:c.mode||c.netmode||'auto',plmn:c.plmn||'',celllock:c.celllock||''};
+  for(const p of ['lteband_','nrband_']){
+   d[p+'mode']=c[p+'mode']||'none';d[p+'list']=d[p+'mode']==='none'?[]:list(c[p+'list']);
+  }
+  return d;
+ }
+ function loadConfig(){
+  base=s.config;draft=normalize(base);
+  if(s.policy.nr||s.policy.original)draft.mode=s.policy.nr||'prefer';
+  if(draft.mode==='sa'||draft.mode==='5g')draft.celllock='';
+  drawForm();
+ }
+ function drawForm(){
+  if(!draft)return;
+  for(const k in modeBtns){
+   const b=modeBtns[k];b.classList.toggle('on',draft.mode===k);b.setAttribute('aria-pressed',draft.mode===k);
+   b.disabled=!radio.experimental&&['sa','nsa','prefer','both'].includes(k);
+  }
+  help.textContent=detail[draft.mode];lock.value=draft.celllock;checkCell();lock.disabled=['sa','5g'].includes(draft.mode);
+  for(const p in groups){
+   const g=groups[p],k=p+'band_';g.sel.value=draft[k+'mode'];g.wrap.classList.toggle('deny',g.sel.value==='deny');
+   const names=draft[k+'list'].map(b=>(p==='lte'?'B':'n')+b);
+   picks[p==='lte'?1:2].textContent=names.length?(g.sel.value==='deny'?'به‌جز ':'')+names.join(' + '):'آزاد';
+   for(const v in g.btns){let a=draft[k+'list'].includes(v);g.btns[v].classList.toggle('on',a);g.btns[v].setAttribute('aria-pressed',a);}
+  }
+  picks[0].textContent=labels[draft.mode];
+  summary.textContent='پس از اعمال، ۱۵۰ ثانیه برای تأیید اتصال فرصت دارید.';
+ }
+ function start(){
+  if(!draft||!s.config)return;
+  if(!checkCell()){show(0);lock.focus();return;}
+  const experimental=!!(s.policy.nr||s.policy.original||['sa','nsa','both','prefer'].includes(draft.mode));
+  const info=[labels[draft.mode],'اپراتور • '+(draft.plmn||'خودکار')];
+  for(const p of ['lte','nr']){
+   const how=draft[p+'band_mode'],bands=draft[p+'band_list'];
+   if(how!=='none'&&!bands.length)return tell(errors.band,'warn');
+   info.push(p.toUpperCase()+' • '+({none:'آزاد',allow:'مجاز',deny:'غیرمجاز'})[how]+' '+bands.join(', '));
+  }
+  info.push('قفل سلول • '+(draft.celllock||'خاموش'));
+  if(!window.confirm(info.join('\n')+'\nاتصال موقتاً قطع می‌شود. تا ۱۵۰ ثانیه فرصت دارید اینترنت را بررسی و تنظیمات را تأیید کنید. در غیر این صورت پنل برای بازگشت اقدام می‌کند.'+(experimental?'\nکنترل آزمایشی روی دستگاه واقعی تست نشده است. ماسک اولیه NR مستقیماً خوانده نمی‌شود. اگر سابقه‌ای در پنل نباشد، بازگشت هر دو حالت را مجاز می‌کند. فقط با دسترسی محلی ادامه دهید.':'')))return;
+  act('trial',JSON.stringify(Object.assign({},draft,{base,experimental})));
+ }
+ heading(cells,'سلول‌های قابل مشاهده');
+ const columnNames=['وضعیت','باند','ARFCN','PCI','RSRP','RSRQ','انتخاب'];
+ const cellInfo=add(cells,'div','muted'),cellTable=add(cells,'div','scrollx');
+ function table(to,heads){to.textContent='';let tab=add(to,'table'),r=add(tab,'tr');heads.forEach(h=>add(r,'th','',h).scope='col');return tab;}
+ function drawCells(loading=reading){
+  const rows=Array.isArray(radio.cells)?radio.cells:[];
+  cellInfo.textContent='قفل فعلی • '+(radio.lock==='off'?'خاموش':radio.lock||'نامشخص')+'   •   باند NR تخمینی است. تنها سلول LTE قابل قفل است.';
+  if(!rows.length){cellTable.textContent=loading?'در حال دریافت اطلاعات سلول‌ها…':'سلولی گزارش نشده است. سیگنال شبکه را بررسی کنید.';return;}
+  const activeCell=cellTable.contains(document.activeElement)?document.activeElement.dataset.cell:null;
+  let t=table(cellTable,columnNames);t.setAttribute('aria-label','سلول‌های قابل مشاهده');
+  for(const c of rows){
+   let r=add(t,'tr'),isNR=c.kind==='nrcell';
+   [isNR?'همسایه NR':c.kind==='serving'?'متصل':'همسایه',isNR?c.band:'B'+c.band,...c.id.split(':'),val(c.p,' dBm'),val(c.q,' dB')].forEach((v,i)=>{const td=add(r,'td','',v);td.dir=i?'ltr':'rtl';td.dataset.label=columnNames[i];});
+   const d=add(r,'td');if(!isNR){const choose=button(d,'انتخاب',()=>{if(!draft)return;draft.celllock=c.id;if(['sa','5g'].includes(draft.mode))draft.mode='auto';show(0);drawForm();lock.focus();tell('سلول '+c.id+' در پیش‌نویس انتخاب شد.');});choose.dataset.cell=c.id;choose.setAttribute('aria-description','سلول '+c.id);choose.disabled=!draft;
+   if(activeCell===c.id)choose.focus({preventScroll:true});}else d.textContent='فقط نمایش';
+  }
+
+ }
+ heading(profiles,'پروفایل‌های این مرورگر');
+ add(profiles,'div','muted','پروفایل شامل حالت رادیو، باندها و قفل سلول است. بارگذاری آن صرفاً پیش‌نویس را تغییر می‌دهد.');
+ const storageKey='x28.manager.v1',profileRow=add(profiles,'div','rowx'),name=add(profileRow,'input');name.maxLength=36;name.placeholder='نام پروفایل';name.setAttribute('aria-label',name.placeholder);name.oninput=()=>name.removeAttribute('aria-invalid');
+ const saved=add(profiles,'div');
+ function readProfiles(){let v=JSON.parse(localStorage.getItem(storageKey)||'[]');return Array.isArray(v)?v:[];}
+ function drawProfiles(){
+  saved.textContent='';
+  try{const entries=readProfiles();if(!entries.length)add(saved,'p','muted','هنوز پروفایلی در این مرورگر ذخیره نشده است.');
+  for(const [i,item] of entries.entries()){
+   line(saved);let r=add(saved,'div','spread');add(r,'span','',item.name+' • '+labels[item.d.mode]);
+   let a=add(r,'div','rowx');button(a,'بارگذاری',()=>{if(!base)return tell("تا دریافت تنظیمات مودم صبر کنید.","warn");draft=normalize(item.d);show(0);drawForm();tell('پروفایل بارگذاری شد.');});
+   button(a,'حذف',()=>{try{let items=readProfiles();items.splice(i,1);localStorage.setItem(storageKey,JSON.stringify(items));drawProfiles();name.focus();}catch(e){tell('حذف پروفایل از مرورگر انجام نشد.','warn');}});
+  }}catch(e){tell('ذخیره‌سازی مرورگر در دسترس نیست.','warn');}
+ }
+ const saveProfile=button(profileRow,'ذخیرهٔ پیش‌نویس',()=>{
+  const n=name.value.trim();if(!draft)return tell('تا دریافت تنظیمات مودم صبر کنید.');if(!n){name.setAttribute('aria-invalid','true');name.focus();return tell('نام پروفایل را وارد کنید.','warn');}
+  try{let a=readProfiles();if(a.some(p=>p.name===n)){name.setAttribute('aria-invalid','true');name.focus();return tell('این نام قبلاً استفاده شده است. نام دیگری وارد کنید.','warn');}
+  a.push({name:n,d:draft});localStorage.setItem(storageKey,JSON.stringify(a));name.value='';drawProfiles();tell('پروفایل در مرورگر ذخیره شد.','good');}catch(e){tell('ذخیره‌سازی مرورگر در دسترس نیست.','warn');}
+ },'primary');
+ drawProfiles();
+ heading(tuning,'آزمون سرعت و انتخاب ترکیب باند');
+ add(tuning,'div','muted','ابزار داخلی X28 اپراتورها، حالت خودکار، 4G و باندهای تکی و دوتایی LTE را مقایسه و نتیجه را خودکار اعمال می‌کند. باندهای مستقل NR و حالت‌های SA و NSA در این آزمون نیستند.');
+ const warning='این آزمون رومینگ را روشن می‌کند، قفل‌ها را پاک می‌کند و چند بار اینترنت را قطع می‌کند. ممکن است تا ۳۰ دقیقه طول بکشد و در هر مرحله حدود ۲۰۰ مگابایت یا بیشتر مصرف کند. تایمر ۱۵۰ ثانیه‌ای شامل این آزمون نمی‌شود.';
+ add(tuning,'div','notice',warning);const tuneInfo=add(tuning,'div','muted'),tuneBar=add(tuning,'div','rowx');
+ const tuneButtons=['start','stop','restore'].map((k,i)=>button(tuneBar,['شروع آزمون','توقف و بازگشت','بازیابی قبل از آزمون'][i],()=>{
+  if(window.confirm(i?'تنظیمات پیش از آزمون بازیابی و WAN مجدداً متصل شود؟':warning+'\nشروع شود؟'))act('tune',k);
+ },i?'':'primary'));
+ const scores=add(add(tuning,'div','scrollx'),'pre');
+ function plot(){
+  const w=canvas.clientWidth||400,h=canvas.clientHeight||100,ctx=canvas.getContext('2d');
+  const ratio=Math.min(devicePixelRatio||1,2);const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph;}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.direction='ltr';ctx.font='11px Arial';ctx.textAlign='left';
+  const y=n=>8+(Math.max(55,Math.min(135,-n))-55)*(h-15)/80;
+  if(!chartColors){
+   const style=getComputedStyle(root);
+   if(!style.getPropertyValue('--lte'))return;
+   chartColors=['--lte','--nr','--sub','--line'].map(k=>style.getPropertyValue(k).trim());
+  }
+  for(const v of [-60,-90,-120]){ctx.fillStyle=chartColors[2];ctx.fillText(v,1,y(v)+4);ctx.fillStyle=chartColors[3];ctx.fillRect(34,y(v),w-34,1);}
+  for(let i=0;i<2;i++){
+   const color=chartColors[i];
+   ctx.lineWidth=2;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();let last=false;
+   hist.forEach((pt,j)=>{let v=pt[i];if(typeof v!=='number'){last=false;return;}
+    const x=w-4-(hist.length-1-j)*(w-40)/29;
+    if(last)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));
+    if(!last||j===hist.length-1)ctx.fillRect(x-2,y(v)-2,4,4);last=true;});ctx.stroke();
+  }
+ }
+ if(typeof ResizeObserver==='function'){
+  const observer=new ResizeObserver(()=>{if(root.isConnected)plot();else observer.disconnect();});observer.observe(canvas);
+ }
+ function paintRadio(){
+  const a=(Array.isArray(radio.cells)?radio.cells:[]).find(c=>c.kind==='serving')||{};
+  const missing=radio.registration==='none';
+  tech.textContent=missing?'—':rats[radio.rat]||'—';
+  desc.textContent='';
+  add(desc,'span','',missing?'ثبت در شبکه انجام نشده است':radio.operator?'اپراتور '+radio.operator:'اپراتور نامشخص');
+  if(a.band)add(desc,'b','num','B'+a.band+'  ·  PCI '+a.id.split(':')[1]);
+  const aggregate=(radio.ca||'').match(/^(\d+) carriers?\s*[:·]?\s*(.*)$/);
+  ca.textContent=missing?'سیم‌کارت و پوشش شبکه را بررسی کنید.':aggregate?aggregate[1]+' حامل · \u2066'+aggregate[2]+'\u2069':radio.ca||'';
+  for(const [tile,c] of [[lte,a],[nr,radio]]){tile[0].textContent=val(c.p,' dBm');tile[1].textContent='RSRQ  '+val(c.q,' dB');}
+  hist.push([a.p,radio.p]);if(hist.length>30)hist.shift();plot();if(!cells.hidden)drawCells(false);
+  if(document.activeElement!==lock)drawForm();
+ }
+ function paint(){
+  const busy=s.tune==='running',t=s.trial;
+  foot.hidden=!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
+  const nextSource=s.source||'sim';
+  sim.b.querySelector('span').textContent=srcNames[nextSource];
+  if(lastSource&&lastSource!==nextSource)checkIP();
+  lastSource=nextSource;
+  if(s.switching&&upstream.hidden)tell('تغییر منبع اینترنت در حال آزمایش است. تب «منبع اینترنت» را برای تأیید یا بازگشت باز کنید.','warn');
+  source.textContent=nextSource==='none'?'بدون مسیر اینترنت':'ورودی · '+srcNames[nextSource];
+  badge.className='tag'+(s.up?'':' off');const wanText=s.up?'WAN متصل':'WAN قطع';if(badge.textContent!==wanText)badge.textContent=wanText;
+  if(!s.config){tell(errors.unsupported,'warn');return;}
+  if(!base)enableEditor(true);
+  if(!draft)loadConfig();
+  applied.textContent='تنظیم فعلی • '+(labels[s.config.netmode||'auto']||'—')+(s.policy.nr?' / '+s.policy.nr.toUpperCase():s.policy.original?' / اولویت NR':'');
+  for(const [tile,key] of [[down,'rx'],[up,'tx']]){
+   const rate=prev&&s.up&&prev.dev===s.dev&&s.clock>prev.clock?(s[key]-prev[key])*8/1e6/(s.clock-prev.clock):NaN;
+   tile[0].textContent=Number.isFinite(rate)&&rate>=0?rate.toFixed(2)+' Mbps':'—';tile[1].textContent=val(typeof s[key]==='number'?Math.round(s[key]/1048576):null,' MiB');
+  }
+  prev=s;
+  trialBox.hidden=!t;
+  if(t)timer.textContent='آزمایش '+labels[t.mode]+' • '+t.remain+' ثانیه تا بازگشت. قبل از تأیید، دسترسی اینترنت را بررسی کنید.';
+  keep.disabled=!writable||waiting||!(s.cellular??s.up)||!t||t.remain<=0||t.wait>0;
+  keep.textContent=t&&t.wait>0?'بررسی اتصال پس از '+t.wait+' ثانیه':'اتصال را بررسی کردم، نگه دار';undo.disabled=!writable||waiting;
+  apply.disabled=!writable||waiting||!!t||busy||s.switching||s.scanning||!s.config||!ready;
+  tuneButtons.forEach((b,i)=>b.disabled=!writable||waiting||!!t||!!s.policy.nr||!!s.policy.original||(i===1?!busy:busy));
+  tuneInfo.textContent=(s.policy.nr||s.policy.original)?'ابتدا حالت خودکار را اعمال و تأیید کنید.':({running:'در حال اجرا',done:'پایان آزمون',failed:'آزمون ناموفق',idle:'آماده'})[s.tune]||s.tune;
+  scores.hidden=!s.scores;scores.textContent=s.scores||'';
+ }
+ async function refresh(full){
+  if(polling||waiting||document.hidden||mail&&mail.busy())return;
+  lastPoll=Date.now();
+  polling=true;
+  try{
+   const collect=monitor&&!resources.hidden;
+   const data=await call.status(tuning.hidden?'no':'yes',collect?'yes':'no');
+   if(waiting)return;
+   if(!data||data.error||!data.config)throw Error(data&&data.error||'unsupported');
+   let started=!s.trial&&data.trial,ended=s.trial&&!data.trial,finished=s.tune==='running'&&data.tune!=='running';
+   if(!ready&&badge.textContent==='بدون پاسخ')tell('ارتباط با مودم برقرار شد.','good');
+   s=data;ready=true;
+   if(collect&&!resources.hidden)monitor.paint(data.resources,data.clock);
+   if((ended||finished)&&uplink&&!upstream.hidden)uplink.refresh();
+   if(ended||finished){loadConfig();tell(s.last==='restored'?'درخواست بازگشت به تنظیمات قبلی انجام شد.':'وضعیت به‌روز شد.','good');}
+   if(['conflict','restore'].includes(s.last)&&s.trial)tell(errors[s.last],'warn');
+   paint();
+   if(started)trialBox.scrollIntoView({block:'nearest'});
+  }catch(e){if(monitor&&!resources.hidden)monitor.failed();ready=false;prev=null;
+   for(const [a,b] of [up,down,nr,lte]){a.textContent='—';b.textContent='';}
+   radio={};hist.length=0;plot();tech.textContent='—';desc.textContent='ارتباط با مودم برقرار نیست.';ca.textContent='اتصال محلی را بررسی کنید و تازه‌سازی را بزنید.';source.textContent='';fresh.textContent='بدون پاسخ';
+   if(!cells.hidden)drawCells();apply.disabled=true;keep.disabled=true;tuneButtons.forEach(b=>b.disabled=true);badge.textContent='بدون پاسخ';badge.className='tag off';tell(errors[e.message]||errors.backend,'warn');}
+  finally{polling=false;}
+  if(!ready||s.scanning||!full||reading||document.hidden||s.tune==='running')return;
+  reading=true;lastRadio=Date.now();
+  try{const r=await call.signal();if(r.error)throw Error(r.error);radio=r;paintRadio();fresh.textContent='رادیو • '+new Date().toLocaleTimeString('fa-IR');}
+  catch(e){fresh.textContent='رادیو • دادهٔ تازه در دسترس نیست';tech.textContent='—';desc.textContent='اطلاعات رادیو در دسترس نیست.';ca.textContent='سیم‌کارت و آنتن را بررسی کنید.';radio={};hist.length=0;plot();if(!cells.hidden)cellTable.textContent='اطلاعات سلول‌ها در دسترس نیست.';for(const v of [lte,nr]){v[0].textContent='—';v[1].textContent='';}}
+  finally{reading=false;}
+ }
+ async function act(method,arg){
+  if(waiting||!writable)return;
+  waiting=true;paint();tell('در حال ارسال درخواست…');
+  try{
+   const r=await call[method](arg);
+   if(!r||!r.ok)throw Error(r&&r.error||'backend');
+   tell(({trial:'آزمایش شروع شد. اتصال را بررسی کنید.',keep:'تنظیمات تأیید شد.',undo:'تنظیمات قبلی برای اتصال مجدد اعمال شد.',tune:'درخواست به ابزار داخلی X28 ارسال شد.'})[method],'good');
+   if(method!=='trial')draft=null;
+  }catch(e){tell(errors[e.message]||'نتیجهٔ درخواست مشخص نیست. وضعیت را تازه کنید.','warn');}
+  finally{waiting=false;await refresh(true);}
+ }
+ function enableEditor(enabled){
+  for(const el of root.querySelectorAll('.editor button,.editor select,.editor input,.footx button'))el.disabled=!enabled;
+  saveProfile.disabled=!enabled;
+ }
+ show(0);enableEditor(false);tuneButtons.forEach(b=>b.disabled=true);
+ if(!writable)tell('دسترسی شما فقط برای مشاهده است.');
+ // The 2 s tick is local. Network work only runs when a reading is due.
+ function active(){
+  const paused=Date.now()-lastUse>=120000;
+  lastUse=Date.now();
+  if(paused && !s.trial && s.tune!=='running')refresh(true);
+ }
+ for(const event of ['pointerdown','keydown','wheel'])root.addEventListener(event,active,{passive:true});
+ poll.add(()=>{
+  if(document.hidden||!root.isConnected||waiting||polling||reading)return;
+  const now=Date.now();
+  if(!s.trial&&!s.switching&&!s.scanning&&s.tune!=='running'&&now-lastUse>=120000){
+   if(monitor&&!resources.hidden)monitor.pause();
+   fresh.textContent='به‌روزرسانی متوقف است';
+   return;
+  }
+  if(mail&&!inbox.hidden){
+   if(mail.busy())return;
+   mail.poll();
+  }
+  const warmup=monitor&&!resources.hidden&&monitor.warming();
+  if(now-lastPoll<(warmup?1400:s.trial?3700:9700))return;
+  return refresh(now-lastRadio>=(s.trial?19500:59500));
+ },2);
+ refresh(true);
+ return root;
+ }
+});

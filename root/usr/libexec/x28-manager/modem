@@ -1,0 +1,13 @@
+#!/bin/sh
+# Serialize access with the firmware's netifd modem worker.
+exec 9>/var/lock/x28-mipc.lock
+flock -n 9 || exit 1
+case "$1" in
+ status) exec /sbin/x28-modem-status ;;
+ sa|nsa|both) exec /usr/libexec/x28-manager/radio "$1" ;;
+ rat) exec /usr/bin/mipc_wan_cli --nw_get_rat ;;
+ get) exec /usr/bin/mipc_wan_cli --at_cmd 'at+epratl?' ;;
+ pref0) exec /usr/bin/mipc_wan_cli --at_cmd 'at+epratl=0' ;;
+ pref1|pref2|pref4|pref128) exec /usr/bin/mipc_wan_cli --at_cmd "at+epratl=1,${1#pref}" ;;
+ *) exit 2 ;;
+esac

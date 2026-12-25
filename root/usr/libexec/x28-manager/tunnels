@@ -1,0 +1,68 @@
+#!/usr/bin/lua
+local n=require 'nixio'
+local fs=require 'nixio.fs'
+local json=require 'luci.jsonc'
+local profiles=dofile('/usr/libexec/x28-manager/profiles.lua')
+local policy=dofile('/usr/libexec/x28-manager/policy.lua')
+local c=require('uci').cursor()
+local nodes=profiles.active(c,policy)
+local dir='/tmp/x28-tunnels/'
+local hook='/usr/libexec/x28-manager/tun'
+local function file(name,data)
+ local path=dir..name
+ local f=assert(io.open(path,'w'))
+ assert(f:write(data));assert(f:close())
+ return path
+end
+local function stdin(data)
+ local path=file(arg[1]..'.stdin',data)
+ local fd=assert(n.open(path,'r'))
+ assert(fs.unlink(path))
+ assert(n.dup(fd,n.stdin));fd:close()
+end
+if arg[1]=='plan' then
+ local meta,wg=false,false
+ for _,v in ipairs(nodes)do
+  if v.protocol=='_iface' then print(v['.name'])
+  elseif v.xm_kind=='wg_multi' then wg=true
+  else meta=true end
+ end
+ if meta then print('_meta') end
+ if wg then print('_wg') end
+ return
+end
+assert(n.setgid(9912))
+if arg[1]=='_wg' then
+ local cfg=profiles.wireguard(nodes)
+ assert(#cfg.inbounds>0)
+ stdin(json.stringify(cfg))
+ n.exec(profiles.engines.wg_multi,'run','-format','json','-c','stdin:')
+elseif arg[1]=='_meta' then
+ local cfg=profiles.meta(nodes)
+ assert(#cfg.listeners>0)
+ local path=file('routes.json',json.stringify(cfg))
+ n.exec(profiles.engines.tuic,'-d',dir,'-f',path)
+else
+ for _,v in ipairs(nodes)do
+  if v['.name']==arg[1] and v.iface=='xm'..arg[1] then
+   local p=profiles.decode(v)
+   local exe=profiles.engines[p.kind]
+   if p.kind=='openconnect' then
+    stdin(p.auth.pass..'\n')
+    local args={'--non-inter','--passwd-on-stdin','--protocol=anyconnect','--interface='..v.iface,
+     '--script='..hook,'--user='..p.auth.user,'--reconnect-timeout=60'}
+    if p.group then table.insert(args,'--authgroup='..p.group)end
+    table.insert(args,'https://'..p.server)
+    n.exec(exe,unpack(args))
+   elseif p.kind=='openvpn' then
+    local text=p.config..'\n'
+    if p.auth then text=text..'auth-user-pass '..file(v.iface..'.auth',p.auth.user..'\n'..p.auth.pass..'\n')..'\n' end
+    stdin(text)
+    n.exec(exe,'--config','stdin','--client','--nobind','--dev',v.iface,'--dev-type','tun',
+     '--remote-cert-tls','server','--auth-nocache','--route-nopull','--route-noexec','--ifconfig-noexec',
+     '--script-security','2','--up',hook,'--down',hook,'--down-pre','--mark','255','--verb','0')
+   end
+  end
+ end
+end
+os.exit(1)

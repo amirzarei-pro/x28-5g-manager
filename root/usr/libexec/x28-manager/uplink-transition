@@ -1,0 +1,92 @@
+#!/bin/sh
+set -eu
+umask 077
+base=/etc/x28-uplink-trial
+state=/etc/x28-uplink.json
+svc=/etc/init.d/x28-uplink
+mark=/tmp/x28-uplink-stage
+files="network firewall wireless"
+sync_services(){
+ ubus call network reload || return 1
+ sleep 4
+ /etc/init.d/firewall reload || return 1
+ "$svc" start || return 1
+}
+clear_trial(){
+ for f in $files old id until applied port;do [ ! -f "$base/$f" ] || rm "$base/$f";done
+ rmdir "$base"
+}
+restore(){
+ if [ -s "$base/applied" ] && ! sha256sum -c "$base/applied" >/dev/null; then echo conflict > "$mark";return 1;fi
+ "$svc" stop || :
+ for f in $files;do
+  cp -p "$base/$f" "/etc/config/.$f.xmu" && mv -f "/etc/config/.$f.xmu" "/etc/config/$f" || return 1
+ done
+ if [ -f "$base/old" ];then cp -p "$base/old" "$state.tmp";mv -f "$state.tmp" "$state"
+ elif [ -f "$state" ];then rm "$state";fi
+ if [ -f "$base/port" ] && [ "$(cat /sys/class/net/eth1/carrier 2>/dev/null || echo unknown)" != 0 ];then
+  # Never return the upstream DHCP server to the trusted LAN on timeout.
+  lua - "$state" <<'LUA'
+local c=require('uci').cursor()
+local id,ports
+c:foreach('network','device',function(v)if v.name=='br-lan' then id=v['.name'];ports=v.ports end end)
+assert(type(ports)=='table')
+for j=#ports,1,-1 do if ports[j]=='eth1' then table.remove(ports,j)end end
+assert(#ports>0 and c:set('network',id,'ports',ports) and c:commit('network'))
+local json=require 'luci.jsonc'
+local f=io.open(arg[1])
+local old={mode='manual',order={'sim'},profiles={}}
+if f then old=assert(json.parse(f:read('*a')));f:close() end
+old.reserved=true
+local out=assert(io.open(arg[1]..'.tmp','w'))
+assert(out:write(json.stringify(old)));out:close()
+assert(os.rename(arg[1]..'.tmp',arg[1]))
+LUA
+ fi
+ clear_trial
+ echo restored > "$mark"
+ sync_services
+}
+case "$1" in
+ prepare)
+  mkdir "$base"
+  for f in $files;do cp -p "/etc/config/$f" "$base/$f" || { clear_trial;exit 1; };done
+  if [ -f "$state" ];then cp -p "$state" "$base/old" || { clear_trial;exit 1; };fi
+  if [ "${4:-}" = port ];then echo 1 > "$base/port";fi
+ echo preparing > "$mark"
+  echo "$3" > "$base/until"
+  echo "$2" > "$base/id"
+  "$0" guard "$2" </dev/null >/dev/null 2>&1 &
+  ;;
+ guard)
+  echo armed > "$mark"
+  sleep 150
+  [ "$(cat "$base/id" 2>/dev/null)" = "$2" ] || exit 0
+  exec 8>/tmp/x28-uplink-control.lock
+  flock -x 8
+  [ "$(cat "$base/id" 2>/dev/null)" = "$2" ] || exit 0
+  restore
+  ;;
+ boot)
+  [ ! -s "$base/id" ] || restore
+  ;;
+ apply|undo|keep)
+  exec 8>/tmp/x28-uplink-control.lock
+  flock -x 8
+  [ "$(cat "$base/id")" = "$2" ] || exit 1
+  case "$1" in
+   apply)
+    echo applying > "$mark"
+    for f in $files;do sha256sum "/etc/config/$f";done > "$base/applied"
+    "$svc" stop 8>&- || :
+    if sync_services 8>&-;then echo ready > "$mark";else restore 8>&-;fi
+    ;;
+   undo) restore 8>&- ;;
+   keep)
+    [ "$(cat "$mark")" = ready ] && [ -s "$base/applied" ] && sha256sum -c "$base/applied" >/dev/null || exit 1
+    clear_trial
+    echo kept > "$mark"
+    ;;
+  esac ;;
+ *) exit 1 ;;
+esac

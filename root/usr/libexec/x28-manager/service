@@ -1,0 +1,277 @@
+#!/usr/bin/lua
+-- SPDX-License-Identifier: GPL-2.0-only
+local dir='/usr/libexec/x28-manager/'
+local M=dofile(dir..'model.lua')
+local json=require 'luci.jsonc'
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local uci=require 'uci'
+local pending='/etc/x28-manager.pending'
+local policy='/etc/x28-manager.policy'
+local result='/tmp/x28-manager.result'
+local armed='/tmp/x28-manager.armed'
+local function read(p)
+ local f=io.open(p,'r'); if not f then return '' end
+ local s=f:read(32768); f:close(); return s or ''
+end
+local function now() return math.floor(tonumber(read('/proc/uptime'):match('^[%d.]+')) or 0) end
+local function write(p,s)
+ local tmp=p..'.new'
+ os.remove(tmp)
+ local f=assert(nx.open(tmp,'w','600'))
+ assert(f:writeall(s)); f:close(); assert(os.rename(tmp,p))
+end
+local function run(cmd) return os.execute(cmd..' >/dev/null 2>&1')==0 end
+local function capture(cmd)
+ local f=io.popen(cmd..' 2>/dev/null','r'); if not f then return '' end
+ local s=f:read('*a');f:close();return s or ''
+end
+local function load(p)
+ local s=read(p); if s=='' then return nil end
+ local obj=json.parse(s); assert(type(obj)=='table'); return obj
+end
+local function err(code) return {error=code} end
+local function lock()
+ local f=nx.open('/tmp/x28-manager.lock','a','600')
+ if f and f:lock('tlock') then return f end
+end
+local function clean()
+ for _,p in ipairs({'/tmp/.uci/network','/var/run/rpcd/snapshot-files/network','/var/run/rpcd/uci-*/network'}) do
+  for path in fs.glob(p) do if (fs.stat(path,'size') or 0)>0 then return false end end
+ end
+ return true
+end
+local function current()
+ local c=uci.cursor()
+ if c:get('network','wan','proto')~='x28_mipc' then return end
+ local s={}
+ for _,k in ipairs(M.keys) do s[k]=c:get('network','wan',k) end
+ return s
+end
+local function save(s)
+ if not clean() then return false end
+ local c=uci.cursor()
+ if c:get('network','wan','proto')~='x28_mipc' then return false end
+ for _,k in ipairs(M.keys) do
+  if s[k] then
+   if not c:set('network','wan',k,s[k]) then return false end
+  elseif c:get('network','wan',k) and not c:delete('network','wan',k) then return false end
+ end
+ return c:commit('network') and M.equal(current() or {},s)
+end
+local function tuned() return fs.access('/etc/x28-autotune.running') or read('/tmp/x28-autotune.state'):match('^running') end
+local function compatible()
+ local h=capture('sha256sum /usr/lib/libmipc_msg.so /usr/bin/ql_ril_service')
+ return h:find('98e0ac8e8c68b799f38fb23d8fc9e43d8eaf6648b9b903f6924d62e3c48c89ad',1,true)~=nil and
+   h:find('6d252c48efc7b705a1ed86d961d382a757ad3e18b32a15f4fe033484d0f043bd',1,true)~=nil
+end
+local function status(includeScores)
+ local bus=require('ubus').connect()
+ if not bus then return err('unavailable') end
+ local data=bus:call('network.interface.wan','status',{})
+ bus:close()
+ if not data then return err('unavailable') end
+ local dev=data.l3_device or ''
+ local ip=data['ipv4-address'] or {}
+ local up=data.up==true and (ip[1]~=nil or (data.data or {}).x28_passthrough_ip~=nil or (data['ipv6-address'] or {})[1]~=nil)
+ local cellular=up
+ local source='sim'
+ if fs.access('/etc/x28-uplink.json') then
+  local kind,active=dofile(dir..'link.lua').current()
+  source=kind or 'none';dev=kind and active or '';up=kind~=nil
+ end
+ local p=load(pending)
+ local t={source=source,cellular=cellular,switching=fs.access('/etc/x28-uplink-trial/id') or false,scanning=read('/tmp/x28-plmn-scan.state'):match('^running')~=nil,up=up,clock=now(),config=current(),policy=load(policy) or {},last=read(result),
+   tune=read('/tmp/x28-autotune.state'):match('^%w+') or 'idle',scores=includeScores and read('/tmp/x28-autotune'):sub(1,4096) or nil}
+ if p then t.trial={id=p.id,mode=p.mode,wait=math.max(0,(p.checkAfter or p.untilTime)-now()),remain=math.max(0,p.untilTime-now())} end
+ if dev:match('^ccmni%d+$') or source=='wire' or source=='wifi' then
+  t.dev=dev
+  local path='/sys/class/net/'..dev..'/statistics/'
+  t.rx=tonumber(read(path..'rx_bytes'));t.tx=tonumber(read(path..'tx_bytes'))
+ end
+ return t
+end
+local function signal()
+ if tuned() then return err('busy') end
+ local s=M.parse(capture('timeout 12 '..dir..'modem status'))
+ if not s.rat and not s.registration then return err('unavailable') end
+ s.experimental=compatible()
+ return s
+end
+local function nr(v)
+ if v~='sa' and v~='nsa' and v~='both' then return false end
+ return compatible() and run('timeout 9 '..dir..'modem '..v)
+end
+local function getPref()
+ local s=capture('timeout 5 '..dir..'modem get')
+ local a,b=s:match('%+EPRATL:%s*(%d+)%s*,?%s*(%d*)')
+ if a=='0' then return '0' end
+ if a=='1' and (b=='1' or b=='2' or b=='4' or b=='128') then return b end
+end
+local function setPref(v)
+ if v~='0' and v~='1' and v~='2' and v~='4' and v~='128' then return false end
+ if not compatible() then return false end
+ local s=capture('timeout 5 '..dir..'modem pref'..v)
+ return not s:find('ERROR') and getPref()==v
+end
+local function finish(reason)
+ os.remove(armed)
+ write(result,reason)
+ assert(os.remove(pending))
+ return {ok=true}
+end
+local function rollback(p)
+ if not clean() or tuned() then return err('busy') end
+ local cfg=current()
+ if not cfg or (not M.equal(cfg,p.before) and not M.equal(cfg,p.after)) then return err('conflict') end
+ if not M.equal(cfg,p.before) and not save(p.before) then return err('restore') end
+ local ok=true
+ if p.nr then ok=nr(p.previous.nr or 'both') end
+ if p.pref then ok=setPref(p.prefBefore) and ok end
+ if not run('/sbin/ifup wan') or not ok then write(result,'restore');return err('restore') end
+ return finish('restored')
+end
+local function trial(d)
+ if fs.access(pending) or tuned() or not clean() then return err('busy') end
+ local nextCfg,why=M.validate(d)
+ if not nextCfg then return err(why) end
+ local before=current()
+ if not before or type(d.base)~='table' or not M.equal(before,d.base) then return err('changed') end
+ if d.plmn==nil then nextCfg.plmn=before.plmn end
+ if nextCfg.plmn and before.plmn~=nextCfg.plmn then
+  local found=false
+  for line in read('/tmp/x28-plmn-scan'):gmatch('[^\r\n]+')do
+   local code,st=line:match('^(%d+)\t[^\t]*\t%d+\t([12])$')
+   if code==nextCfg.plmn then found=true end
+  end
+  if not found then return err('operator') end
+ end
+ local old=load(policy) or {}
+ local p={id=read('/proc/sys/kernel/random/uuid'):match('^[%x%-]+'),mode=d.mode,previous=old,before=before,after=nextCfg,untilTime=now()+150}
+ if d.mode=='sa' or d.mode=='nsa' then p.nr=d.mode
+ elseif old.nr or d.mode=='both' then p.nr='both' end
+ if d.mode=='prefer' then p.pref='128' elseif old.original then p.pref=old.original end
+ if p.nr or p.pref then
+  if d.experimental~=true or not compatible() then return err('experimental') end
+  if p.pref then
+   p.prefBefore=getPref()
+   if not p.prefBefore then return err('pref') end
+  end
+ end
+ if not p.id then return err('unsupported') end
+ os.remove(armed)
+ write(pending,json.stringify(p))
+ -- Arm a separate process before touching UCI or radio state.
+ if os.execute(dir..'service watch '..p.id..' </dev/null >/dev/null 2>&1 &')~=0 then
+  os.remove(pending);return err('watch')
+ end
+ for i=1,20 do
+  if read(armed)==p.id then break end
+  nx.nanosleep(0,100000000)
+ end
+ if read(armed)~=p.id then
+  os.remove(pending);return err('watch')
+ end
+ local ok=not p.nr or nr(p.nr)
+ if ok and p.pref then ok=setPref(p.pref) end
+ if ok then ok=save(nextCfg) and run('/sbin/ifup wan') end
+ if not ok then
+  local r=rollback(p)
+  return r.error and r or err('apply')
+ end
+ p.checkAfter=now()+15
+ write(pending,json.stringify(p))
+ write(result,'pending')
+ return {ok=true,id=p.id}
+end
+local function keep(p)
+ if now()>=p.untilTime or not clean() or tuned() then return err('busy') end
+ if not p.checkAfter or now()<p.checkAfter then return err('verify') end
+ if not M.equal(current() or {},p.after) then return err('changed') end
+ local expected={auto='4/5G',['4g']='4G only',['5g']='5G only'}
+ local got=capture('timeout 4 '..dir..'modem rat'):match('Current: ([^\r\n]+)')
+ if got~=expected[p.after.netmode] then return err('verify') end
+ local s=signal()
+ if not status().cellular or (p.after.plmn and (s.operator~=p.after.plmn or s.selection~='manual')) or
+    (p.before.plmn and not p.after.plmn and s.selection~='auto') or not M.accept(p.mode,s.rat) or (p.pref and p.pref~=getPref()) or
+    (p.after.celllock and s.lock~=p.after.celllock) or now()>=p.untilTime then return err('verify') end
+ if p.nr=='sa' or p.nr=='nsa' then write(policy,json.stringify({nr=p.nr}))
+ elseif p.mode=='prefer' then write(policy,json.stringify({original=p.previous.original or p.prefBefore}))
+ elseif fs.access(policy) then assert(os.remove(policy)) end
+ return finish('saved')
+end
+local function tune(action)
+ if fs.access(pending) or fs.access(policy) or not current() or not clean() then return err('busy') end
+ if action~='start' and action~='stop' and action~='restore' then return err('invalid') end
+ if action=='start' and (tuned() or capture('uci -q show network | grep -c "\\.proto=.x28_mipc.$"'):match('^%d+')~='1') then return err('busy') end
+ if action=='restore' and tuned() then return err('busy') end
+ return run('/sbin/x28-autotune --'..action) and {ok=true} or err('tune')
+end
+local function guard(mode,id)
+ if mode=='boot' then nx.nanosleep(12)
+ else
+  local p=load(pending)
+  if not p or id~=p.id then return end
+  write(armed,id)
+ end
+ for i=1,110 do
+  local p=load(pending)
+  if not p or (id and id~=p.id) then return end
+  if mode=='boot' or now()>=p.untilTime then
+   local g=lock()
+   if g then
+    local cur=load(pending)
+    if not cur or cur.id~=p.id then g:close();return end
+    local r=rollback(cur);g:close()
+    if r.ok then return end
+    write(result,r.error)
+    if r.error~='busy' then return end
+   end
+  end
+  nx.nanosleep(2)
+ end
+end
+local function handle(method)
+ if method=='status' then
+  local d=json.parse(io.read('*a') or '{}') or {}
+  local t=status(d.scores=='yes')
+  if d.resources=='yes' then
+   local ok,r=pcall(dofile,dir..'resources.lua')
+   if ok then t.resources=r end
+  end
+  return t
+ end
+ local g=lock()
+ if not g then return err('busy') end
+ local function dispatch()
+  if read('/tmp/x28-plmn-scan.state'):match('^running') then return err('busy') end
+  if method=='signal' then return signal() end
+  if fs.access('/etc/x28-uplink-trial/id') then return err('busy')end
+  local d=json.parse(io.read('*a') or '') or {}
+  if method=='ussd' then
+   return dofile(dir..'ussd.lua')(d,{
+    read=read,write=write,now=now,compatible=compatible,
+    busy=function()
+     if fs.access(pending) or tuned() or not fs.access('/dev/ttyCMIPC5') then return true end
+     for fd in fs.glob('/proc/[0-9]*/fd/*') do
+      if fs.readlink(fd)=='/dev/ttyCMIPC5' then return true end
+     end
+     return false
+    end,
+    loader=function()return package.loadlib(dir..'radio.so','x28_ussd')end
+   })
+  end
+  if method=='trial' and type(d.payload)=='string' and #d.payload<4096 then return trial(json.parse(d.payload)) end
+  if method=='tune' then return tune(d.action) end
+  local p=load(pending)
+  if not p or d.id~=p.id then return err('changed') end
+  if method=='undo' then return rollback(p) end
+  if method=='keep' then return keep(p) end
+  return err('invalid')
+ end
+ local ok,res=pcall(dispatch);g:close()
+ return ok and res or err('backend')
+end
+if arg[1]=='watch' or arg[1]=='boot' then guard(arg[1],arg[2]);return end
+local ok,res=pcall(handle,arg[1])
+print(json.stringify(ok and res or err('backend')))

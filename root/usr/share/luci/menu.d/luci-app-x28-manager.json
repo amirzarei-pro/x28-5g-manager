@@ -1,0 +1,8 @@
+{
+ "admin/network/x28-manager": {
+  "title": "5G Manager",
+  "order": 15,
+  "action": { "type": "view", "path": "x28-manager" },
+  "depends": { "acl": ["luci-app-x28-manager"] }
+ }
+}

@@ -1,0 +1,31 @@
+#!/bin/sh
+# An output-interface rule is only consulted for sockets bound to this TUN.
+set -eu
+PATH=/usr/sbin:/sbin:/usr/bin:/bin
+iface=${dev:-${TUNDEV:-}}
+case "$iface" in xm*) ;; *) exit 1;; esac
+case "$iface" in *[!A-Za-z0-9]*) exit 1;; esac
+idx=$(cat "/sys/class/net/$iface/ifindex")
+table=$((42000 + idx))
+state=/tmp/x28-tunnels/$iface.up
+cleanup() {
+ [ -e "$state" ] || return 0
+ ip -4 rule del pref 12000 oif "$iface" lookup "$(cat "$state")" 2>/dev/null || :
+ rm -f "$state"
+}
+case "${script_type:-${reason:-}}" in
+ down|disconnect) cleanup;exit 0;;
+ up|connect|reconnect) ;;
+ *) exit 0;;
+esac
+addr=${ifconfig_local:-${INTERNAL_IP4_ADDRESS:-}}
+mtu=${tun_mtu:-${INTERNAL_IP4_MTU:-1400}}
+case "$addr" in ''|*[!0-9.]*) exit 1;;esac
+case "$mtu" in ''|*[!0-9]*) exit 1;;esac
+[ "$mtu" -ge 576 ] && [ "$mtu" -le 9000 ] || exit 1
+cleanup
+ip link set dev "$iface" mtu "$mtu" up
+ip -4 address replace "$addr/32" dev "$iface"
+ip -4 route replace default dev "$iface" table "$table"
+ip -4 rule add pref 12000 oif "$iface" lookup "$table"
+echo "$table" > "$state"

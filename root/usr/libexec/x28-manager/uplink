@@ -1,0 +1,173 @@
+#!/usr/bin/lua
+local dir='/usr/libexec/x28-manager/'
+local plan=dofile(dir..'uplink-plan.lua')
+local link=dofile(dir..'link.lua')
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local json=require 'luci.jsonc'
+local path='/etc/x28-uplink.json'
+local trial='/etc/x28-uplink-trial/'
+local stage='/tmp/x28-uplink-stage'
+local function read(p)
+ local f=io.open(p)
+ if not f then return '' end
+ local s=f:read(65536) or '';f:close();return (s:gsub('[\r\n]+$',''))
+end
+local function now()return math.floor(tonumber(read('/proc/uptime'):match('^[%d.]+')))end
+local function uuid()return assert(read('/proc/sys/kernel/random/uuid'):match('^[%x%-]+$'))end
+local function save(o)
+ local f=assert(nx.open(path..'.new','w','600'))
+ assert(f:writeall(json.stringify(o)));f:close();assert(os.rename(path..'.new',path))
+end
+local function run(cmd,async)
+ return os.execute(cmd..' </dev/null >/dev/null 2>&1'..(async and ' &' or ''))==0
+end
+local function err(k)return {error=k}end
+local function scanState()
+ local state=read('/tmp/x28-plmn-scan.state')
+ return state=='running' and 'running' or state=='done' and 'done' or state=='failed' and 'failed' or 'idle'
+end
+local function operators()
+ local out={}
+ for line in read('/tmp/x28-plmn-scan'):gmatch('[^\r\n]+')do
+  local code,name,act,st=line:match('^(%d%d%d%d%d%d?)\t([^\t]*)\t(%d+)\t([0123])$')
+  if code and #out<64 then out[#out+1]={code=code,name=name:sub(1,64),act=act,status=st} end
+ end
+ return out
+end
+local function scan(band)
+ if band~='2g' and band~='5g' then return err('input') end
+ local bus=require('ubus').connect()
+ local r=bus:call('iwinfo','scan',{device=band=='2g' and 'ra0' or 'rai0'})
+ bus:close()
+ if not r then return err('scan') end
+ local list,seen={},{}
+ for _,v in ipairs(r.results or {}) do
+  local enc=v.encryption or {}
+  local psk,sae=false,false
+  for _,a in ipairs(enc.authentication or {}) do
+   if a=='psk' then psk=true elseif a=='sae' then sae=true end
+  end
+  local kind=(enc.enabled==false and 'none') or (sae and psk and 'sae-mixed') or (sae and 'sae') or (psk and 'psk2') or 'unsupported'
+  if type(v.ssid)=='string' and #v.ssid>0 and #v.ssid<=32 and not v.ssid:find('%c') and type(v.channel)=='number' then
+   local id=v.ssid..'/'..v.channel..'/'..kind
+   local row=seen[id]
+   if not row and #list<64 then
+    row={ssid=v.ssid,band=band,channel=v.channel,enc=kind};list[#list+1]=row;seen[id]=row
+   end
+   if row then row.signal=math.max(row.signal or -120,tonumber(v.signal) or -120) end
+  end
+ end
+ table.sort(list,function(a,b)return a.signal>b.signal end)
+ return {results=list}
+end
+local function busy()
+ for _,p in ipairs({'/etc/x28-manager.pending','/etc/x28-autotune.running','/tmp/x28-wlan/pending','/var/lock/x28-vpn-applying'})do if fs.access(p) then return true end end
+ for _,p in ipairs({'/tmp/.uci/*','/var/run/rpcd/snapshot-files/*','/var/run/rpcd/uci-*/*'})do
+  for f in fs.glob(p)do if fs.stat(f,'type')=='reg' and (fs.stat(f,'size') or 0)>0 then return true end end
+ end
+ return scanState()=='running'
+end
+local function collision(rows,c)
+ local ip=require 'luci.ip'
+ local nets={}
+ local function add(addr,mask)
+  local v=ip.new(addr..'/'..mask)
+  if not v or not v:is4() then return false end
+  for _,n in ipairs(nets)do if v:contains(n:network()) or n:contains(v:network()) then return false end end
+  nets[#nets+1]=v
+  return true
+ end
+ c:foreach('network','interface',function(v)
+  if v.proto=='static' and type(v.ipaddr)=='string' and v.netmask then add(v.ipaddr,v.netmask) end
+ end)
+ for _,v in pairs(rows)do if not add(v.ip,v.mask) then return true end end
+ return false
+end
+local function main()
+ local write=arg[1]=='uplink'
+ local d={}
+ local radio,vpn
+ if write then
+  local args=json.parse(io.read(8192) or '') or {}
+  if type(args.payload)~='string' then return err('input')end
+  d=json.parse(args.payload)
+  if type(d)~='table' then return err('input') end
+  radio=nx.open('/tmp/x28-manager.lock','a','600')
+  vpn=nx.open('/var/lock/x28-vpn.lock','a','600')
+  if not radio or not vpn or not radio:lock('tlock') or not vpn:lock('tlock') then return err('busy') end
+  if busy() then return err('busy')end
+ end
+ local old=fs.access(path) and assert(json.parse(read(path))) or {mode='manual',order={'sim'},profiles={}}
+ local c=require('uci').cursor()
+ local carrier=read('/sys/class/net/eth1/carrier')
+ local id=read(trial..'id'):match('^[%x%-]+$')
+ local remain=(tonumber(read(trial..'until')) or 0)-now()
+ local function status()
+  local bus=require('ubus').connect()
+  local rows=link.links(bus);bus:close()
+  local active=link.current() or ''
+  local res={mode=old.mode,order=old.order,reserved=old.reserved or false,profile=old.profile,profiles={},active=active,links={},
+   carrier=carrier=='1',scan=scanState(),operators=operators(),stage=read(stage),overlap=collision(rows,c)}
+  for k,v in pairs(rows)do res.links[k]=v.ip end
+  for key,p in pairs(old.profiles) do res.profiles[#res.profiles+1]={id=key,ssid=p.ssid,band=p.band,channel=p.channel,enc=p.enc} end
+  table.sort(res.profiles,function(a,b)return a.ssid<b.ssid end)
+  if id then res.trial={id=id,remain=math.max(0,remain)} end
+  return res
+ end
+ if not write then return status() end
+ local runner=dir..'uplink-transition '
+ if id then
+  if d.id~=id then return err('busy') end
+  if d.action=='undo' then return run(runner..'undo '..id,true) and {applying=true} or err('apply') end
+  if d.action~='keep' then return err('busy') end
+  local s=status()
+  if s.overlap then return err('overlap') end
+  if s.stage~='ready' or remain<=0 or not s.links[s.active] then return err('verify') end
+  local allowed=false
+  for _,k in ipairs(old.order)do if s.active==k then allowed=true end end
+  if not allowed then return err('verify') end
+  return run(runner..'keep '..id) and status() or err('verify')
+ end
+ if d.action=='scan' then return scan(d.band) end
+ if d.action=='operators' then
+  if d.confirm~=true then return err('input')end
+  return run('/sbin/x28-plmn-scan --start') and {scanning=true} or err('scan')
+ end
+ if d.action=='forget' then
+  if not old.profiles[d.profile] or d.profile==old.profile then return err('active')end
+  old.profiles[d.profile]=nil;save(old);return status()
+ end
+ if d.action=='save' then
+  local p=plan.profile(d.wifi)
+  if not p then return err('profile') end
+  local count,key=0
+  for k,v in pairs(old.profiles)do
+   count=count+1
+   if v.band==p.band and v.ssid==p.ssid and k~=old.profile then key=k end
+  end
+  if not key and count>=12 then return err('limit')end
+  key=key or uuid()
+  old.profiles[key]=p;save(old)
+  local res=status();res.saved=key;return res
+ end
+ if d.action~='apply' or d.confirm~=true then return err('input')end
+ local state,why=plan.plan(c,old,d,carrier)
+ if not state then return err(why)end
+ local token=uuid()
+ if not run(runner..'prepare '..token..' '..(now()+150)..(state.reserved and not old.reserved and ' port' or ''))then return err('apply')end
+ for i=1,20 do if read(stage)=='armed' then break end;nx.nanosleep(0,100000000) end
+ if read(stage)~='armed' then return err('apply')end
+ local ok=pcall(function()
+  for _,k in ipairs({'firewall','wireless','network'})do
+   if next(c:changes(k) or {}) then assert(c:commit(k)) end
+  end
+  if state.profile then assert(fs.chmod('/etc/config/wireless','600'))end
+  save(state)
+  assert(run(runner..'apply '..token,true))
+ end)
+ if not ok then run(runner..'undo '..token,true);return err('apply')end
+ return {applying=true}
+end
+local ok,res=pcall(main)
+print(json.stringify(ok and res or err('failed')))

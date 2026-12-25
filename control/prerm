@@ -1,0 +1,13 @@
+#!/bin/sh
+[ -z "$IPKG_INSTROOT" ] || exit 0
+if [ -e /etc/x28-uplink-trial/id ] || [ -e /tmp/x28-wlan/pending ] || [ -e /etc/x28-manager.pending ] || [ -e /etc/x28-autotune.running ]; then
+ echo "Finish or undo the active trial or Auto-tune first." >&2
+ exit 1
+fi
+if [ -s /etc/x28-manager.policy ]; then
+ echo "Reset NR policy and preference in 5G Manager and confirm before removing." >&2
+ exit 1
+fi
+if [ -d /tmp/x28-tunnels ]; then echo "Stop external VPN profiles first." >&2; exit 1; fi
+/etc/init.d/x28-tunnels disable
+/etc/init.d/x28-manager disable

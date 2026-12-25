@@ -1,0 +1,173 @@
+#!/usr/bin/lua
+-- X28 native PassWall2. No user input is passed to a shell.
+local json=require 'luci.jsonc'
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local uci=require 'uci'
+local cfg,g,forward='passwall2','@global[0]','@global_forwarding[0]'
+local policy=dofile('/usr/libexec/x28-manager/policy.lua')
+local init='/etc/init.d/passwall2'
+local marker='/var/lock/x28-vpn-applying'
+local profiles=dofile('/usr/libexec/x28-manager/profiles.lua')
+local protocols={wireguard=true,hysteria2=true,vless=true,vmess=true,shadowsocks=true,trojan=true}
+local function err(s)return {error=s} end
+local runner='/usr/libexec/x28-manager/transition '
+local trial='/tmp/x28-wlan/pending'
+local function pending()
+ for _,pattern in ipairs({'/tmp/.uci/*','/var/run/rpcd/snapshot-files/*','/var/run/rpcd/uci-*/*'}) do
+  for p in fs.glob(pattern) do if fs.stat(p,'type')=='reg' and (fs.stat(p,'size') or 0)>0 then return true end end
+ end
+end
+local function running()
+ for p in fs.glob('/proc/[0-9]*/cmdline') do
+  local f=io.open(p,'r')
+  if f then
+   local cmd=f:read(1024) or ''
+   f:close()
+   if cmd:find('/tmp/etc/passwall2/bin/',1,true) and cmd:find('/acl_default.json',1,true) then return true end
+  end
+ end
+ return false
+end
+local function valid(v)
+ return v and v['.type']=='nodes' and v['.name']~='examplenode' and v.type=='Xray' and ((protocols[v.protocol] and v.address and v.port) or (profiles.engines[v.xm_kind] and v.xm_data and (v.protocol=='socks' or v.protocol=='_iface')))
+end
+local function applying()
+ return fs.access(marker) and os.time()-(fs.stat(marker,'mtime') or os.time())<90 or false
+end
+local function status(c)
+ local r={enabled=c:get(cfg,g,'enabled')=='1',client=c:get(cfg,g,'client_proxy')=='1',
+  ipv6=c:get(cfg,forward,'ipv6_tproxy')=='1',applying=applying(),
+  running=running(),nodes={},selected=''}
+ r.routing=r.running and os.execute('iptables -t mangle -S PSW2 >/dev/null 2>&1')==0
+ local id,settings=policy.read(c,c:get(cfg,g,'node'))
+ r.engines=profiles.available()
+ r.feeds={}
+ local counts={}
+ c:foreach(cfg,'x28_feed',function(v)
+  local k=v['.name']
+  if k:match('^Xmf%x+$') then
+   counts[k]={id=k,name=v.title,count=0}
+   r.feeds[#r.feeds+1]=counts[k]
+  end
+ end)
+ r.policy=settings
+ policy.status(c,r)
+ c:foreach(cfg,'nodes',function(v)
+  if valid(v) then
+   local k=v['.name']
+   if v.x28_feed and counts[v.x28_feed] then counts[v.x28_feed].count=counts[v.x28_feed].count+1 end
+   if id==k then
+    r.selected=k
+    if r.enabled and v.xm_kind then r.helperReady=profiles.ready(v) end
+   end
+   r.nodes[#r.nodes+1]={id=k,name=v.remarks or v.protocol,protocol=v.xm_kind or v.protocol}
+  end
+ end)
+ return r
+end
+local function save(c)
+ assert(c:commit(cfg))
+ assert(fs.chmod('/etc/config/passwall2','600'))
+end
+local function add(c,p)
+ if type(p.name)~='string' or #p.name>120 or p.name:find('[%c<>]') or p.name:find('://',1,true) then return err('name') end
+ local id=require('luci.passwall2.api').gen_random_char()
+ assert(id:match('^%w+$') and not c:get(cfg,id))
+ local v,why
+ if type(p.link)~='string' or #p.link>46080 then return err('profile') end
+ if p.link:match('^{') or p.link:match('^tuic://') then
+  v,why=profiles.node(c,p.link,id)
+  if not v then return err(why) end
+ else
+  local parse=dofile('/usr/libexec/x28-manager/import.lua')
+  local ok;ok,v=pcall(parse,p.link)
+  if not ok or not v then return err('link') end
+ end
+ v.remarks=p.name:match('^%s*(.-)%s*$')
+ if v.remarks=='' then v.remarks=(v.xm_kind or v.protocol):upper()..' '..id:sub(-4) end
+ assert(c:set(cfg,id,'nodes'))
+ for k,val in pairs(v) do assert(c:set(cfg,id,k,val)) end
+ save(c)
+ local r=status(c)
+ r.added=id
+ return r
+end
+local function change(c,p,on)
+ if on then
+  if type(p.id)~='string' or not p.id:match('^[%w_]+$') or not valid(c:get_all(cfg,p.id)) then return err('node') end
+  if c:get(cfg,g,'acl_enable')=='1' then return err('rules') end
+  if not fs.access('/sys/module/xt_TPROXY') or not fs.access('/sys/module/xt_socket') then return err('modules') end
+  local target,problem=policy.bind(c,p.id,p.policy,valid)
+  if not target then return problem end
+  assert(c:set(cfg,g,'node',target))
+  assert(c:set(cfg,g,'client_proxy','1'))
+  assert(c:set(cfg,forward,'ipv6_tproxy','1'))
+ end
+ assert(c:set(cfg,g,'enabled',on and '1' or '0'))
+ if on then
+  local engines=profiles.available()
+  local active=profiles.active(c,policy)
+  for _,v in ipairs(active) do
+   if not engines[v.xm_kind] then return err('engine') end
+  end
+  if #active>4 then return err('resources') end
+ end
+ local wifi=next(c:changes('wireless') or {})~=nil
+ local dhcp=next(c:changes('dhcp') or {})~=nil
+ if wifi then
+  assert(os.execute(runner..'prepare >/dev/null 2>&1')==0)
+  for _,conf in ipairs({'network','firewall','wireless'})do assert(c:commit(conf)) end
+ end
+ if dhcp then assert(c:commit('dhcp')) end
+ save(c)
+ -- PassWall2 holds its own service lock. Do not tie a LuCI RPC to startup.
+ assert(fs.mkdir(marker,'700'))
+ if os.execute(runner..'apply '..(dhcp and 'dhcp' or '')..' </dev/null >/dev/null 2>&1 &')~=0 then
+  fs.rmdir(marker)
+  return err('restart')
+ end
+ return {applying=true}
+end
+local function main()
+ local c=uci.cursor()
+ if not fs.access(init) or not fs.access('/usr/bin/xray') or not c:get(cfg,g) then return err('missing') end
+ if arg[1]=='egress' then return dofile('/usr/libexec/x28-manager/egress.lua')(c,running) end
+ if arg[1]=='vpn_status' then return status(c) end
+ if arg[1]~='vpn' then return err('input') end
+ local p=json.parse(io.read(61440) or '')
+ if type(p)~='table' or (p.action~='add' and p.action~='on' and p.action~='off' and p.action~='keep' and p.action~='undo' and p.action~='subscribe' and p.action~='sync' and p.action~='unsubscribe') then return err('input') end
+ local f=nx.open('/var/lock/x28-vpn.lock','a','600')
+ if not f or not f:lock('tlock') then return err('busy') end
+ if fs.access(marker) then
+  if applying() then return err('busy') end
+  if not fs.rmdir(marker) then return err('busy') end
+ end
+ if fs.access(trial) then
+  if p.action=='keep' then
+   if os.execute(runner..'keep >/dev/null 2>&1')~=0 then return err('pending') end
+   return status(c)
+  elseif p.action=='undo' then
+   assert(fs.mkdir(marker,'700'))
+   assert(os.execute(runner..'undo </dev/null >/dev/null 2>&1 &')==0)
+   return {applying=true}
+  end
+  return err('trial')
+ elseif p.action=='keep' or p.action=='undo' then return err('reload') end
+ if pending() or fs.access('/etc/x28-uplink-trial/id') then return err('pending') end
+ c=uci.cursor() -- reload after acquiring the write lock
+ if p.action~='off' and (fs.access('/etc/x28-manager.pending') or fs.access('/etc/x28-autotune.running')) then return err('busy') end
+ local result
+ if p.action=='add' then result=add(c,p)
+ elseif p.action=='subscribe' or p.action=='sync' or p.action=='unsubscribe' then
+  local feed=dofile('/usr/libexec/x28-manager/subscription.lua')
+  local summary=feed.sync(c,p,feed.download,save,pending)
+  if summary.error then return summary end
+  result=status(c)
+  result.summary=summary
+ else result=change(c,p,p.action=='on') end
+ f:close()
+ return result
+end
+local ok,result=pcall(main)
+print(json.stringify(ok and result or err('failed')))

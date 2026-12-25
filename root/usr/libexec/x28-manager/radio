@@ -1,0 +1,5 @@
+#!/usr/bin/lua
+local mode=arg[1]
+if mode~="sa" and mode~="nsa" and mode~="both" then os.exit(2) end
+local call=package.loadlib("/usr/libexec/x28-manager/radio.so","x28_"..mode)
+if not call or not call() then os.exit(1) end

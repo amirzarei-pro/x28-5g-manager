@@ -1,0 +1,33 @@
+#!/usr/bin/lua
+-- Only launched by procd for automatic mode. No DNS, flash writes or probe log.
+local link=dofile('/usr/libexec/x28-manager/link.lua')
+local f=assert(io.open('/etc/x28-uplink.json'))
+local order=require('luci.jsonc').parse(f:read('*a')).order
+f:close()
+local history={}
+local function probe(dev,host)
+ return os.execute('ping -4 -I '..dev..' -c 1 -W 2 '..host..' >/dev/null 2>&1')==0
+end
+local function step()
+ local bus=require('ubus').connect()
+ if not bus then return end
+ local rows=link.links(bus)
+ bus:close()
+ local current=link.current()
+ for _,k in ipairs(order)do
+  local row=rows[k]
+  if row then
+   row.good=probe(row.dev,'1.1.1.1') or probe(row.dev,'8.8.8.8')
+   if row.good and (k==current or (history[k] or 0)>=1) then break end
+  end
+ end
+ local target=link.choose(order,rows,current,history)
+ if target and target~=current then
+  local r=rows[target]
+  local cmd='ip -4 route replace default via '..r.gw..' dev '..r.dev..' proto 197 metric 9'
+  if os.execute(cmd)==0 then
+   os.execute('ACTION=ifupdate DEVICE='..r.dev..' INTERFACE='..link.iface[target]..' /bin/sh /etc/hotplug.d/iface/98-passwall2 >/dev/null 2>&1')
+  end
+ end
+end
+while true do step();require('nixio').nanosleep(30,0) end

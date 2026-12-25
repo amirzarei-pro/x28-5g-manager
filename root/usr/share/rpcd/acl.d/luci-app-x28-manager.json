@@ -1,0 +1,16 @@
+{
+ "luci-app-x28-manager": {
+  "description": "X28 cellular dashboard and time-limited radio trials",
+  "read": {"ubus": {"x28.manager": ["status","signal","uplink_status"]}},
+  "write": {"ubus": {"x28.manager": ["uplink","trial","keep","undo","tune"]}}
+ },
+ "luci-app-x28-vpn": {
+  "description": "Manage X28 network-wide PassWall2 routing",
+  "read": {"ubus":{"x28.manager":["vpn_status","egress"]}},
+  "write": {"ubus":{"x28.manager":["vpn"]}}
+ },
+ "luci-app-x28-ussd": {
+  "description": "Run a user-confirmed USSD request on the X28 SIM",
+  "write": {"ubus":{"x28.manager":["ussd"]}}
+ }
+}

@@ -1,0 +1,72 @@
+#!/bin/sh
+# No resident process. Only Wi-Fi changes arm a timed reversion.
+set -eu
+umask 077
+base=/tmp/x28-wlan
+marker=/var/lock/x28-vpn-applying
+configs="network firewall dhcp wireless passwall2"
+reload_wlan() {
+ ubus call network reload || return 1
+ sleep 3
+ /etc/init.d/firewall reload || return 1
+ /etc/init.d/dnsmasq restart || return 1
+ /etc/init.d/x28-tunnels restart && /etc/init.d/passwall2 restart
+}
+restore() {
+ [ -f "$base/pending" ] || return 1
+ if [ -s "$base/applied" ]; then
+  sha256sum -c "$base/applied" >/dev/null || return 1
+ fi
+ for f in $configs; do
+  cp -p "$base/$f" "/etc/config/.$f.xm" && mv -f "/etc/config/.$f.xm" "/etc/config/$f" || return 1
+ done
+ rm -rf "$base"
+ reload_wlan
+}
+case "$1" in
+ prepare)
+  mkdir "$base"
+  for f in $configs; do cp -p "/etc/config/$f" "$base/$f" || { rm -rf "$base"; exit 1; }; done
+  cat /proc/sys/kernel/random/uuid > "$base/pending"
+  "$0" guard "$(cat "$base/pending")" </dev/null >/dev/null 2>&1 &
+  ;;
+ guard)
+  sleep 150
+  [ "$(cat "$base/pending" 2>/dev/null)" = "$2" ] || exit 0
+  # Wait for an in-progress reload instead of racing the service.
+  tries=0
+  until mkdir "$marker" 2>/dev/null; do
+   tries=$((tries+1))
+   [ "$tries" -lt 30 ] || exit 1
+   sleep 1
+  done
+  trap 'rmdir "$marker"' EXIT
+  [ "$(cat "$base/pending" 2>/dev/null)" = "$2" ] || exit 0
+  restore
+  ;;
+ apply)
+  trap 'rmdir "$marker"' EXIT
+  if [ -f "$base/pending" ]; then
+   sleep 2
+   # PassWall may update its own DNS state during a restart.
+   if reload_wlan; then
+    for f in $configs;do sha256sum "/etc/config/$f";done > "$base/applied"
+   else
+    restore
+   fi
+  else
+   if [ "${2:-}" = dhcp ]; then /etc/init.d/dnsmasq restart; fi
+   /etc/init.d/x28-tunnels restart && /etc/init.d/passwall2 restart
+  fi
+  ;;
+ keep)
+  [ -s "$base/applied" ] && [ ! -e "$marker" ] || exit 1
+  sha256sum -c "$base/applied" >/dev/null || exit 1
+  rm -rf "$base"
+  ;;
+ undo)
+  trap 'rmdir "$marker"' EXIT
+  restore
+  ;;
+ *) exit 1 ;;
+esac

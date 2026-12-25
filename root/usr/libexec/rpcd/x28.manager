@@ -1,0 +1,12 @@
+#!/bin/sh
+case "$1" in
+ list) echo '{"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
+ call) case "$2" in
+  uplink|uplink_status) exec /usr/libexec/x28-manager/uplink "$2" ;;
+  egress) exec timeout 8 /usr/libexec/x28-manager/vpn egress ;;
+  vpn_status|vpn) exec /usr/libexec/x28-manager/vpn "$2" ;;
+  status|signal|ussd|trial|keep|undo|tune) exec /usr/libexec/x28-manager/service "$2" ;;
+  *) exit 1 ;;
+ esac ;;
+ *) exit 1 ;;
+esac
