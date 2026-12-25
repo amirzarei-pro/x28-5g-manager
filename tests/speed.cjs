@@ -16,7 +16,14 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
      window.lastRoute=[source,server];
      if(window.partial&&kind==='both_down')return {bytes:495278,ms:7000,partial:true};
      if(window.fail)return {error:'busy'};
-     return {bytes:Number(mb)*({delay:0,up:1,down:1,both_down:.8,both_up:.2})[kind]*1e6,ms:100};
+     const total=server==='fra'?Number(mb)*1048576:Math.round(Number(mb)*1e6);
+     const down=server==='fra'?Math.floor(Number(mb)*4/5)*1048576:total*4/5;
+     const bytes=({delay:0,up:total,down:total,both_down:down,both_up:total-down})[kind];
+     if(window.batch){
+      batch.push([kind,Number(mb),bytes]);
+      if(window.hold&&kind!=='delay')await new Promise(r=>window.release=r);
+     }
+     return {bytes,ms:100};
     };
     window.fetch=async(url,opts)=>{
      const up=opts.method==='POST',size=up?opts.body.length:Number(new URL(url).searchParams.get('bytes'));
@@ -46,7 +53,38 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    await page.locator('#xm-pane-3').screenshot({path:'dist/speed'+width+'.png'});
    await route.selectOption('vpn');await volume.selectOption('custom');
    const custom=page.locator('.xs-controls input');
-   for(const bad of ['21','-1','0','1e5','۰٫۰۰۱']){await custom.fill(bad);assert(await start.isDisabled());}
+   for(const bad of ['1000.001','۱۰۰۱','-1','0','1e5','۰٫۰۰۱']){await custom.fill(bad);assert(await start.isDisabled());}
+   if(width===360){
+    // The fixture returns counts only. No gigabyte buffer or network request.
+    for(const [provider,limit,unit] of [['cf',1000,1e6],['fra',1024,1048576]]){
+     await server.selectOption(provider);await volume.selectOption('custom');
+     await custom.fill(String(limit+1));assert(await start.isDisabled());
+     await custom.fill(provider==='cf'?'۱۰۰۰':'۱۰۲۴');assert(await start.isEnabled());
+     await volume.selectOption(String(limit));
+     for(const direction of ['down','up','both']){
+      await kind.selectOption(direction);
+      await page.evaluate(()=>window.batch=[]);await start.click();
+      await stop.waitFor({state:'hidden'});
+      assert.match(await status.innerText(),/تست تمام شد/);
+      const transfers=await page.evaluate(()=>batch.slice(1));
+      assert(transfers.length>1&&transfers.every(([,mb])=>mb<=20&&mb>0));
+      assert.equal(transfers.reduce((sum,[,,bytes])=>sum+bytes,0),limit*unit);
+      for(const key of new Set(transfers.map(t=>t[0]))){
+       const parts=transfers.filter(t=>t[0]===key);
+       const expected=parts.reduce((sum,[,,bytes])=>sum+bytes,0)*.008/(100*parts.length);
+       assert.equal(await page.locator('.xs-readout b').nth(key.endsWith('down')?1:2).innerText(),expected.toFixed(2));
+      }
+     }
+    }
+    await server.selectOption('cf');await volume.selectOption('custom');
+    await custom.fill('۲۰٫۰۰۱');await page.evaluate(()=>window.batch=[]);await start.click();
+    assert.equal(await page.evaluate(()=>batch.reduce((v,t)=>v+t[2],0)),20001000);
+    await custom.fill('۱۰۰۰');await page.evaluate(()=>{window.batch=[];window.hold=true;});
+    await start.click();await page.waitForFunction(()=>!!window.release);
+    await stop.click();await page.evaluate(()=>{window.hold=false;window.release();});
+    await stop.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>batch.length),2);
+    assert.match(await status.innerText(),/متوقف/);
+   }
    await custom.fill('۱٫۲۵');
    await page.evaluate(()=>window.partial=true);await start.click();
    assert.deepEqual(await page.evaluate(()=>lastRoute),['vpn','cf']);

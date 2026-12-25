@@ -6,7 +6,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 پنل فارسی مدیریت مودم ZLT X28 در محیط LuCI. وضعیت سیگنال، منبع اینترنت، مصرف منابع و مسیر VPN دستگاه‌ها را در یک صفحه ببینید. پنل دو تم روشن و تیره دارد و انتخاب شما را در همان مرورگر نگه می‌دارد.
 
-**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.1/luci-app-x28-manager_0.11.1-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.1/x28-manager-v0.11.1-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
+**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.2/luci-app-x28-manager_0.11.2-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.2/x28-manager-v0.11.2-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
 
 ## قبل از نصب
 
@@ -24,11 +24,11 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 ۱. به مودم وصل شوید، وارد LuCI شوید و از تنظیمات نسخهٔ پشتیبان بگیرید. فایل **IPK** را از لینک بالا دریافت کنید. اگر ZIP گرفته‌اید، ابتدا آن را روی کامپیوتر باز کنید. گزینهٔ «Source code» برای توسعه‌دهندگان است.
 
-۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.11.1-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
+۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.11.2-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
 
 ۳. یک بار از LuCI خارج شوید و دوباره وارد شوید. **Network → 5G Manager** را باز کنید. برای خواندن وضعیت لازم نیست تغییری اعمال کنید.
 
-[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.1/X28-5G-Manager-preview.html)
+[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.11.2/X28-5G-Manager-preview.html)
 
 </div>
 

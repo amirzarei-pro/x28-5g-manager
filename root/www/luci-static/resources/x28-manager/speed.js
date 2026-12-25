@@ -4,6 +4,23 @@
 
 const measure=rpc.declare({object:'x28.manager',method:'speed',params:['kind','mb','source','server'],reject:true,nobatch:true});
 
+// Keep rpcd's per-request ceiling. Multiples of five preserve the combined
+// split even when LibreSpeed rounds downloads to whole MiB. Leave >5 units
+// for the last request so a fractional remainder is never sent on its own.
+function splitSize(total,libre){
+ return libre?Math.floor(total/1048576*4/5)*1048576:total*4/5;
+}
+function* transfers(step,total,libre){
+ const unit=libre?1048576:1000000;
+ do{
+  const chunk=total>20*unit?15*unit:total;
+  const down=splitSize(chunk,libre);
+  const size=step==='both_down'?down:step==='both_up'?chunk-down:chunk;
+  yield {size,mb:String(chunk/unit)};
+  total-=chunk;
+ }while(total>0);
+}
+
 async function browserProbe(kind,size,controller,progress,server){
  const upload=kind.endsWith('up'),libre=server==='fra';
  const url=libre?'https://fra.speedtest.clouvider.net/backend/'+(upload||!size?'empty.php?cors=true':'garbage.php?cors=true&ckSize='+size/1048576):
@@ -84,7 +101,7 @@ return baseclass.extend({
   const mode=select('نوع تست',[['delay','فقط تأخیر'],['both','دانلود و آپلود'],['down','فقط دانلود'],['up','فقط آپلود']]);
   const budget=select('حجم کل',[]);
   const custom=add(controls,'label'),unit=add(custom,'span'),input=add(custom,'input');
-  input.dir='ltr';input.inputMode='decimal';input.maxLength=6;input.autocomplete='off';
+  input.dir='ltr';input.inputMode='decimal';input.maxLength=8;input.autocomplete='off';
   input.oninput=change;
   function change(){
    clear();status.textContent='';status.classList.remove('bad');paint();
@@ -97,8 +114,9 @@ return baseclass.extend({
    budget.dataset.key=signature;budget.textContent='';
    const sizes=libre?[both?2:1,3,5]:[0.1,1,3,5];
    for(const v of sizes)add(budget,'option','',v===0.1?'۱۰۰ کیلوبایت':v.toLocaleString('fa-IR')+(libre?' MiB':' مگابایت')).value=v;
+   add(budget,'option','',libre?'۱ گیبی‌بایت (۱۰۲۴ MiB)':'۱ گیگابایت (۱۰۰۰ MB)').value=libre?'1024':'1000';
    add(budget,'option','','دلخواه…').value='custom';
-   if(old==='custom'||sizes.includes(Number(old)))budget.value=old;
+   if(old==='custom'||sizes.includes(Number(old))||old===(libre?'1024':'1000'))budget.value=old;
    unit.textContent=libre?'حجم دلخواه (MiB)':'حجم دلخواه (MB)';
    input.placeholder=libre?'2':'0.5';
   }
@@ -106,11 +124,11 @@ return baseclass.extend({
    const libre=server.value==='fra',both=mode.value==='both';
    const raw=budget.value==='custom'?input.value.trim().replace(/[۰-۹٠-٩]/g,d=>d.charCodeAt(0)&15).replace(/[٫,]/,'.'):budget.value;
    const n=Number(raw),min=libre?(both?2:1):0.01;
-   if(!/^\d+(?:\.\d{1,3})?$/.test(raw)||n<min||n>20||libre&&!Number.isInteger(n))return null;
+   if(!/^\d+(?:\.\d{1,3})?$/.test(raw)||n<min||n>(libre?1024:1000)||libre&&!Number.isInteger(n))return null;
    const total=libre?n*1048576:Math.round(n*1e6);
-   const down=libre?Math.floor(n*4/5)*1048576:total*4/5;
+   const down=splitSize(total,libre);
    const label=v=>(v/(libre?1048576:1e6)).toLocaleString('fa-IR',{maximumFractionDigits:4})+(libre?' MiB':' مگابایت');
-   return {total,down,mb:String(n),title:label(total),detail:both?'دانلود '+label(down)+' و آپلود '+label(total-down):label(total)};
+   return {total,down,title:label(total),detail:both?'دانلود '+label(down)+' و آپلود '+label(total-down):label(total)};
   }
   const hint=add(main,'div','muted'),cost=add(main,'div','muted');
   cost.id='xs-cost';input.setAttribute('aria-describedby',cost.id);
@@ -196,8 +214,8 @@ return baseclass.extend({
     'فقط از ورودی انتخابیِ متصل استفاده می‌شود. اگر قطع باشد، تست انجام نمی‌شود.';
    cost.classList.toggle('bad',invalid);
    cost.textContent=delay?'درخواست HTTPS بدون فایل، فقط با سربار ارتباط.':invalid?
-    (server.value==='fra'?'عدد صحیح بین '+(mode.value==='both'?'۲':'۱')+' تا ۲۰ وارد کنید.':'بین ۰٫۰۱ تا ۲۰ مگابایت، حداکثر سه رقم اعشار وارد کنید.'):
-    size.detail+'، به‌علاوهٔ سربار شبکه.';
+    (server.value==='fra'?'عدد صحیح بین '+(mode.value==='both'?'۲':'۱')+' تا ۱۰۲۴ وارد کنید.':'بین ۰٫۰۱ تا ۱۰۰۰ مگابایت، حداکثر سه رقم اعشار وارد کنید.'):
+    size.detail+'، به‌علاوهٔ سربار شبکه.'+(size.total>20*(server.value==='fra'?1048576:1000000)?' انتقال‌ها پشت سر هم انجام می‌شوند.':'');
    read.disabled=!ready||waiting||!!job||s.scanning||s.tune==='running';
    if(reason||status.dataset.blocked){status.textContent=reason;status.dataset.blocked=reason?'yes':'';}
    signal();
@@ -213,6 +231,7 @@ return baseclass.extend({
    if(job||blocked()||document.hidden)return;
    const router=path.value!=='browser',kind=mode.value,amounts=amount();
    if(kind!=='delay'&&!amounts)return;
+   const libre=server.value==='fra',total=kind==='delay'?0:amounts.total;
    const plan=[['delay',0]];
    if(kind==='both')plan.push(['both_down',amounts.down],['both_up',amounts.total-amounts.down]);
    else if(kind!=='delay')plan.push([kind,amounts.total]);
@@ -228,18 +247,29 @@ return baseclass.extend({
      const key=step.replace('both_','');
      stage={delay:'سنجش تأخیر',down:'دانلود',up:'آپلود'}[key];
      status.textContent='در حال '+stage+'…';
-     job.controller=new AbortController();
-     const progress=n=>{if(!job.stopped)status.textContent='در حال دانلود · '+Math.floor(100*n/size)+'٪';};
-     const res=router?await measure(step,size?amounts.mb:'0',path.value,server.value):await browserProbe(step,size,job.controller,progress,server.value);
-     if(job.stopped||!host.isConnected||document.hidden)throw Error();
-     if(res?.error)throw Error(res.error);
-     if(!Number.isFinite(res?.ms)||res.ms<=0)throw Error();
-     if(res.partial){
-      if(key!=='down'||!Number.isInteger(res.bytes)||res.bytes<16384||res.bytes>=size)throw Error();
-      partial='سرعت دانلود بر اساس '+Math.floor(res.bytes/1000)+' کیلوبایت از '+size/1000+' کیلوبایت تا پایان مهلت محاسبه شد.';
-     }else if(res.bytes!==size)throw Error();
-     const value=size?(res.bytes*.008/res.ms).toFixed(2):String(Math.round(res.ms));
-     values[key].textContent=(res.partial?'≈ ':'')+value;
+     let bytes=0,ms=0,estimate=false;
+     const progress=n=>{if(!job.stopped&&size)status.textContent='در حال '+stage+' · '+Math.floor(100*(bytes+n)/size)+'٪';};
+     for(const chunk of transfers(step,step==='delay'?0:total,libre)){
+      if(job.stopped||!host.isConnected||document.hidden)throw Error();
+      job.controller=new AbortController();
+      const res=router?await measure(step,chunk.mb,path.value,server.value):
+       await browserProbe(step,chunk.size,job.controller,progress,server.value);
+      if(job.stopped||!host.isConnected||document.hidden)throw Error();
+      if(res?.error)throw Error(res.error);
+      if(!Number.isFinite(res?.ms)||res.ms<=0)throw Error();
+      if(res.partial){
+       if(key!=='down'||!Number.isInteger(res.bytes)||res.bytes<16384||res.bytes>=chunk.size)throw Error();
+       estimate=true;
+      }else if(res.bytes!==chunk.size)throw Error();
+      bytes+=res.bytes;ms+=res.ms;
+      if(estimate){
+       partial='سرعت دانلود بر اساس '+Math.floor(bytes/1000)+' کیلوبایت از '+size/1000+' کیلوبایت تا پایان مهلت محاسبه شد.';
+       break;
+      }
+      if(bytes<size)progress(0);
+     }
+     const value=size?(bytes*.008/ms).toFixed(2):String(Math.round(ms));
+     values[key].textContent=(estimate?'≈ ':'')+value;
      summary.push((key==='down'?'↓ ':key==='up'?'↑ ':'')+values[key].textContent+(size?' Mbps':' ms'));
     }
     const row=add(rows,'div','spread xs-result');

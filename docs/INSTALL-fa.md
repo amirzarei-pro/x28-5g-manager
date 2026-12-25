@@ -1,6 +1,6 @@
 # راهنمای نصب 5G Manager روی ZLT X28
 
-نسخهٔ 0.11.1-1 برای معماری `aarch64_generic` و نسخهٔ 1.4.0 پروژهٔ [ZLT X28 OpenWrt](https://github.com/mralinp/zlt-x28-openwrt/releases/tag/v1.4.0) بر پایهٔ OpenWrt 23.05.5 تهیه شده است. پنل یک افزونهٔ LuCI است. فایل IPK را در قسمت فلش فرمور یا در X28 Flasher بارگذاری نکنید.
+نسخهٔ 0.11.2-1 برای معماری `aarch64_generic` و نسخهٔ 1.4.0 پروژهٔ [ZLT X28 OpenWrt](https://github.com/mralinp/zlt-x28-openwrt/releases/tag/v1.4.0) بر پایهٔ OpenWrt 23.05.5 تهیه شده است. پنل یک افزونهٔ LuCI است. فایل IPK را در قسمت فلش فرمور یا در X28 Flasher بارگذاری نکنید.
 
 ## ۱. بررسی فرمور
 
@@ -17,7 +17,7 @@
 
 ۳. اگر بستهٔ آفلاین را دانلود کرده‌اید، ZIP را روی کامپیوتر باز کنید. فقط فایل زیر را برای نصب انتخاب کنید.
 
-`luci-app-x28-manager_0.11.1-1_aarch64_generic.ipk`
+`luci-app-x28-manager_0.11.2-1_aarch64_generic.ipk`
 
 برای کنترل سلامت فایل، مقدار SHA-256 آن را با سطر مربوطه در SHA256SUMS مقایسه کنید. در پوشهٔ استخراج‌شده روی macOS دستور `shasum -a 256 -c SHA256SUMS` و روی Linux دستور `sha256sum -c SHA256SUMS` را اجرا کنید. در PowerShell از `Get-FileHash .\*.ipk -Algorithm SHA256` استفاده کنید.
 
@@ -38,7 +38,7 @@
 اگر SSH از قبل فعال است، فایل IPK را به پوشهٔ `/tmp` مودم منتقل کنید. در شل خود مودم از دستورهای زیر استفاده کنید. نصب از LuCI و SSH دو روش جایگزین هستند.
 
 ```sh
-opkg install /tmp/luci-app-x28-manager_0.11.1-1_aarch64_generic.ipk
+opkg install /tmp/luci-app-x28-manager_0.11.2-1_aarch64_generic.ipk
 opkg status luci-app-x28-manager
 ```
 
