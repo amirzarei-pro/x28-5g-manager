@@ -3,10 +3,12 @@
 'require rpc';
 'require ui';
 
-const method=name=>rpc.declare({object:'x28.manager',method:name,reject:true,nobatch:true});
-const read=method('dns_status'),measure=method('dns_test'),flush=method('dns_flush');
+const method=(name,params=[])=>rpc.declare({object:'x28.manager',method:name,params,reject:true,nobatch:true});
+const read=method('dns_status'),measure=method('dns_test',['site']),flush=method('dns_flush');
 const pending=rpc.declare({object:'uci',method:'changes',reject:true});
 const stage=rpc.declare({object:'uci',method:'set',params:['config','section','values'],reject:true});
+
+const remove=rpc.declare({object:'uci',method:'delete',params:['config','section','options'],reject:true});
 
 return baseclass.extend({
  mount(host,{add,button,writable}){
@@ -48,31 +50,31 @@ return baseclass.extend({
    return run(async()=>{
     say('در حال خواندن تنظیمات…');
     const s=await read();
-    if(!s||s.error||!s.section)throw Error();
+    if(!s||s.error||!s.section||!s.upstream)throw Error();
     grid.textContent='';dirty=false;render(s);
     say(s.busy?'آزمایش یا تغییر شبکه در جریان است. بعد از پایان، وضعیت را تازه کنید.':
      !writable?'تنظیمات فقط خواندنی است.':'تغییرات را پیش از اعمال در پنجرهٔ LuCI بازبینی کنید.');
    });
   }
   function render(s){
-   const main=add(grid,'section'),side=add(grid,'aside'),r=s.remote;
+   const main=add(grid,'section'),side=add(grid,'aside'),up=s.upstream;
    const editable=writable&&!s.busy;
    const line=box=>add(box,'div','line');
-   function save(cfg,section,values){
-    if(!Object.keys(values).length){say('مقدار جدید با تنظیمات فعلی یکسان است.');return;}
-    if(!confirm((cfg==='dhcp'?'فقط ظرفیت کش':'فقط تنظیمات سرور DNS')+' برای بازبینی به LuCI فرستاده شود؟ تا انتخاب Save & Apply اتصال تغییر نمی‌کند.'))return;
+   function save(values,reset=false){
+    if(!reset&&!Object.keys(values).length){say('مقدار جدید با تنظیمات فعلی یکسان است.');return;}
+    if(!confirm((values.cachesize!=null?'فقط ظرفیت کش':'فقط تنظیمات سرور DNS')+' برای بازبینی به LuCI فرستاده شود؟ تا انتخاب Save & Apply اتصال تغییر نمی‌کند.'))return;
     return run(async()=>{
      const changes=(await pending()).changes;
      if(!changes||Object.values(changes).some(v=>v.length)){
       say('ابتدا تغییرات قبلی را در LuCI اعمال یا لغو کنید.',true);return;
      }
      const latest=await read();
-     const before=cfg==='dhcp'?[s.section,s.size]:[r.section,r.protocol,r.address,r.enabled,r.direct];
-     const after=cfg==='dhcp'?[latest.section,latest.size]:[latest.remote?.section,latest.remote?.protocol,latest.remote?.address,latest.remote?.enabled,latest.remote?.direct];
-     if(latest.error||latest.busy||JSON.stringify(before)!==JSON.stringify(after)){
+     const state=v=>[v.section,v.size,v.upstream?.mode,v.upstream?.first,v.upstream?.second];
+     if(latest.error||latest.busy||JSON.stringify(state(s))!==JSON.stringify(state(latest))){
       say('وضعیت مودم تغییر کرده است. وضعیت را تازه کنید.',true);return;
      }
-     await stage(cfg,section,values);
+     if(reset)await remove('dhcp',s.section,['server','noresolv']);
+     else await stage('dhcp',s.section,values);
      dirty=false;
      say('تغییرات در انتظار تأیید LuCI است. برای اعمال Save & Apply و برای لغو Revert را بزنید.');
      try{
@@ -81,46 +83,47 @@ return baseclass.extend({
      }catch(e){say('تغییر ثبت شد. برای بازبینی، صفحه را تازه کنید و تغییرات ذخیره‌نشدهٔ LuCI را باز کنید.',true);}
     });
    }
-   if(r){
-    label(main,'سرور DNS در PassWall 2');
-    hint(main,r.enabled?(r.direct?'مسیر تنظیم‌شده برای این سرور مستقیم است.':'مسیر تنظیم‌شده برای این سرور VPN است.'):'VPN خاموش است. تنظیمات در اتصال بعدی استفاده می‌شوند.');
+   label(main,'سرور DNS مودم');
+   hint(main,'برای هر نام و نوع رکورد، مودم ابتدا کش را بررسی می‌کند. اگر پاسخ معتبر نداشت، از سرور بالادست می‌پرسد.');
+   if(up.mode==='advanced'){
+    hint(main,'تنظیمات اختصاصی شناسایی شد. برای حفظ قوانین فعلی، سرورها را در بخش DHCP and DNS در LuCI ویرایش کنید.');
+   }else{
     const row=add(main,'div','rowx');
-    const choices=[['1.1.1.1','Cloudflare'],['8.8.8.8','Google'],['9.9.9.9','Quad9'],['custom','آدرس دلخواه']];
-    const supported=!!r.address&&r.protocol!=='other';
-    if(!supported)choices.unshift(['keep','تنظیم خاص فعلی']);
-    const provider=select(row,'ارائه‌دهنده',choices,!supported?'keep':choices.some(v=>v[0]===r.address)?r.address:'custom');
-    const proto=select(row,'پروتکل',[['tcp','TCP'],['udp','UDP'],['doh','HTTPS (DoH)']],r.protocol==='other'?'tcp':r.protocol);
-    const ip=field(row,'آدرس IPv4','input');ip.dir='ltr';ip.maxLength=15;
-    ip.placeholder='1.1.1.1';ip.value=provider.value==='custom'?r.address:'';
+    const choices=[['auto','خودکار'],['1.1.1.1','Cloudflare'],['8.8.8.8','Google'],['9.9.9.9','Quad9'],['custom','دلخواه']];
+    const selected=up.mode==='auto'?'auto':choices.some(v=>v[0]===up.first)?up.first:'custom';
+    const provider=select(row,'ارائه‌دهنده',choices,selected);
+    const address=(text,placeholder,value)=>{
+     const input=field(row,text,'input');input.dir='ltr';input.maxLength=15;input.placeholder=placeholder;
+     input.value=value||'';input.disabled=!editable;
+     input.oninput=()=>{input.value=input.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));input.removeAttribute('aria-invalid');};
+     return input;
+    };
+    const ip=address('آدرس IPv4','1.1.1.1',selected==='custom'?up.first:'');
+    const extra=address('سرور دوم (اختیاری)','1.0.0.1',up.second);
     const why=hint(main,'');
     const apply=button(main,'بازبینی تغییر DNS',()=>{
-     const value=provider.value==='custom'?ip.value.trim():provider.value;
-     const parts=value.split('.');
-     if(parts.length!==4||parts.some(i=>!/^(0|[1-9]\d{0,2})$/.test(i)||+i>255)||+parts[0]===0||+parts[0]===127||+parts[0]>=224){
-      ip.setAttribute('aria-invalid','true');say('آدرس معتبر IPv4 وارد کنید.',true);ip.focus();return;
+     if(provider.value==='auto')return save({},up.mode==='manual');
+     const first=provider.value==='custom'?ip.value.trim():provider.value;
+     const second=extra.value.trim();
+     for(const [box,value] of [[ip,first],[extra,second]]){
+      if(box===extra&&!value)continue;
+      const parts=value.split('.');
+      if(parts.length!==4||parts.some(i=>!/^(0|[1-9]\d{0,2})$/.test(i)||+i>255)||+parts[0]===0||+parts[0]===127||+parts[0]>=224||value===location.hostname||box===extra&&value===first){
+       box.setAttribute('aria-invalid','true');say('یک IPv4 معتبر و متفاوت از آدرس مودم و سرور دیگر وارد کنید.',true);box.focus();return;
+      }
      }
-     const values={};
-     if(proto.value!==r.protocol)values.remote_dns_protocol=proto.value;
-     if(value!==r.address||proto.value!==r.protocol){
-      if(proto.value==='doh')values.remote_dns_doh='https://'+value+'/dns-query';
-      else values.remote_dns=value;
-     }
-     return save('passwall2',r.section,values);
+     if(first===up.first&&second===(up.second||''))return save({});
+     return save({noresolv:'1',server:second?[first,second]:[first]});
     },'primary');
-    function update(){
-     const keep=provider.value==='keep';
-     ip.parentNode.hidden=provider.value!=='custom';
-     ip.removeAttribute('aria-invalid');proto.disabled=apply.disabled=!editable||keep;
-     why.textContent=keep?'برای حفظ آدرس یا پورت اختصاصی، از تنظیمات خود PassWall استفاده کنید.':
-      (provider.value!=='custom'?'نشانی انتخابی ⁦'+provider.value+'⁩ • ':'')+
-      (proto.value==='doh'?'سرور باید با همین IP گواهی معتبر و مسیر ‎/dns-query داشته باشد. ':'')+
-      'اعمال تغییر، PassWall را دوباره راه‌اندازی می‌کند و ممکن است VPN لحظه‌ای قطع شود.';
-    }
-    provider.onchange=proto.onchange=update;
-    ip.oninput=()=>ip.removeAttribute('aria-invalid');
-    provider.disabled=ip.disabled=!editable;update();
-    line(main);
-   }else{hint(main,'PassWall 2 در دسترس نیست. فقط کش محلی قابل مدیریت است.');}
+    provider.onchange=()=>{
+     ip.parentNode.hidden=provider.value!=='custom';extra.parentNode.hidden=provider.value==='auto';
+     ip.removeAttribute('aria-invalid');extra.removeAttribute('aria-invalid');
+     why.textContent=provider.value==='auto'?'از DNS دریافتی اتصال اینترنت استفاده می‌شود.':
+      (provider.value==='custom'?'':'نشانی انتخابی ⁦'+provider.value+'⁩ • ')+'در حالت دستی فقط سرورهای این بخش برای درخواست‌های عمومی dnsmasq استفاده می‌شوند.';
+    };
+    provider.disabled=apply.disabled=!editable;provider.onchange();
+   }
+   line(main);
    label(main,'ظرفیت کش محلی');
    const row=add(main,'div','rowx');
    const size=field(row,'تعداد رکورد در dnsmasq','input');
@@ -130,37 +133,38 @@ return baseclass.extend({
     if(!/^(0|[1-9]\d{0,3})$/.test(size.value)||+size.value>4096){
      say('ظرفیت را بین ۰ و ۴۰۹۶ رکورد وارد کنید.',true);size.setAttribute('aria-invalid','true');size.focus();return;
     }
-    return save('dhcp',s.section,+size.value===s.size?{}:{cachesize:size.value});
+    return save(+size.value===s.size?{}:{cachesize:size.value});
    });
    size.disabled=applySize.disabled=!editable;
    hint(main,'صفر کش محلی را خاموش می‌کند. ظرفیت بالاتر حافظهٔ بیشتری می‌گیرد. تغییر ظرفیت ممکن است DNS را لحظه‌ای قطع کند.');
-   if(s.vpnCache)hint(main,'نسخهٔ PassWall ظرفیت جدید را در راه‌اندازی بعدی سرویس می‌گیرد. کش داخلی Xray مستقل است.');
+   hint(main,'این تنظیمات فقط برای سرویس اصلی مودم است. درخواست‌هایی که به سرویس دیگری هدایت می‌شوند، کش جداگانه دارند.');
    label(side,'وضعیت کش');
    const status=v=>!v?'شناسایی نشد':v.size===0?'خاموش':v.size==null?'پیش‌فرض':number(v.size)+' رکورد';
    item(side,'ظرفیت محلی',status(s.localCache));
-   if(r)item(side,'ظرفیت PassWall',status(s.vpnCache));
+   item(side,'تنظیم فعلی',up.mode==='auto'?'خودکار':up.mode==='manual'?'دستی':'اختصاصی');
    if(s.stats){
     const details=add(side,'details');add(details,'summary','','آمار نمونهٔ محلی');
-    hint(details,'شمارنده‌های تجمعی dnsmasq اصلی هستند. آمار PassWall در این اعداد نمی‌آید.');
+    hint(details,'شمارنده‌های تجمعی سرویس اصلی از آخرین راه‌اندازی');
     for(const [k,name] of [['inserted','ورود به کش'],['evicted','حذف پیش از انقضا'],['forwarded','ارسال به بالادست'],['unanswered','بدون پاسخ']])item(details,name,number(s.stats[k]));
    }
    const clear=button(side,'پاک کردن کش DNS',()=>{
-    if(!confirm('کش نمونه‌های فعال dnsmasq پاک شود؟ اولین درخواست‌ها ممکن است کندتر شوند. کش داخلی Xray تغییر نمی‌کند.'))return;
+    if(!confirm('فقط کش اصلی مودم پاک شود؟ اولین درخواست‌ها ممکن است کندتر شوند.'))return;
     return run(async()=>{
      const result=await flush();
      const ok=result.found>0&&result.found===result.flushed;
-     say(ok?'درخواست پاک‌سازی برای '+number(result.flushed)+' نمونه ارسال شد.':'پاک‌سازی کامل تأیید نشد. وضعیت را تازه کنید.',!ok);
+     say(ok?'درخواست پاک‌سازی برای کش اصلی ارسال شد.':'پاک‌سازی کامل تأیید نشد. وضعیت را تازه کنید.',!ok);
     });
    });
    clear.disabled=!editable||!s.found;
    line(side);
    label(side,'زمان پاسخ DNS');
-   hint(side,'دو بار پیاپی www.cloudflare.com از مسیر فعلی مودم پرسیده می‌شود. پاسخ اول هم ممکن است از کش باشد.');
+   hint(side,'نام دامنه دو بار از مسیر فعلی مودم پرسیده می‌شود. پاسخ سریع‌تر به‌تنهایی استفاده از کش اصلی را ثابت نمی‌کند.');
+   const site=select(add(side,'div','rowx'),'دامنهٔ آزمون',[['cloudflare','www.cloudflare.com'],['google','google.com'],['instagram','instagram.com']],'cloudflare');
    const times=add(side,'div','dnsresult');times.hidden=true;times.setAttribute('role','status');
    const test=button(add(side,'div','rowx'),'آزمون DNS',()=>run(async()=>{
     times.hidden=false;times.textContent='در حال اندازه‌گیری…';
     try{
-     const result=await measure();
+     const result=await measure(site.value);
      if(!result.ok)throw Error();
      times.textContent='';
      item(times,'درخواست اول',number(result.first)+' میلی‌ثانیه');
@@ -168,7 +172,8 @@ return baseclass.extend({
     }catch(e){times.textContent='پاسخ کامل دریافت نشد. اتصال و دسترسی DNS را بررسی کنید.';}
    }));
    test.disabled=!writable;
-   grid.oninput=grid.onchange=()=>{dirty=true;};
+   site.onchange=()=>{times.hidden=true;};
+   main.oninput=main.onchange=()=>{dirty=true;};
   }
   return {refresh};
  }

@@ -3,18 +3,33 @@
 local nx=require 'nixio'
 local fs=require 'nixio.fs'
 local json=require 'luci.jsonc'
-local function lookup()
+local function lookup(host)
  local function ms()
   local sec,usec=nx.gettimeofday()
   return sec*1000+math.floor(usec/1000)
  end
  local start=ms()
- local a=nx.getaddrinfo('www.cloudflare.com','inet')
+ local a=nx.getaddrinfo(host,'inet')
  if a and a[1] and a[1].address then return math.max(0,ms()-start) end
 end
 local function busy()
  return fs.access('/var/lock/x28-vpn-applying') or fs.access('/tmp/x28-wlan/pending') or
   fs.access('/etc/x28-uplink-trial/id') or fs.access('/etc/x28-manager.pending') or fs.access('/etc/x28-autotune.running') or false
+end
+-- Only plain, exclusive IPv4 lists can be replaced by this small editor.
+-- Leave scoped domains, local forwarders and mixed resolver setups intact.
+local function upstream(d)
+ local servers=d.server or {}
+ local manual=d.noresolv=='1'
+ if type(servers)=='string' then servers={servers} end
+ if #servers==0 and not manual then return {mode='auto'} end
+ if manual and #servers>0 and #servers<=2 then
+  for _,v in ipairs(servers)do
+   if not v:match('^%d+%.%d+%.%d+%.%d+$') or v:match('^127%.') or v:match('^0%.') then return {mode='advanced'} end
+  end
+  return {mode='manual',first=servers[1],second=servers[2]}
+ end
+ return {mode='advanced'}
 end
 local function run(action)
  local lock
@@ -23,8 +38,12 @@ local function run(action)
   lock=nx.open('/var/lock/x28-dns.lock','a','600')
   if not lock or not lock:lock('tlock') then return {error='busy'} end
   if action=='dns_test' then
-   local first=lookup()
-   local second=lookup()
+   local input=json.parse(io.read(256) or '') or {}
+   local sites={cloudflare='www.cloudflare.com',google='google.com',instagram='instagram.com'}
+   local host=sites[input.site and input.site~='' and input.site or 'cloudflare']
+   if not host then return {error='site'} end
+   local first=lookup(host)
+   local second=lookup(host)
    lock:close()
    return {first=first,second=second,ok=first~=nil and second~=nil}
   end
@@ -33,7 +52,7 @@ local function run(action)
  local d=c:get_all('dhcp','@dnsmasq[0]') or {}
  local id=d['.name']
  local result={section=id,size=tonumber(d.cachesize),found=0,flushed=0}
- local function instance(key,pidfile,config)
+ local function instance(pidfile,config)
   local pid=tonumber(fs.readfile(pidfile))
   if not pid or pid<=1 or pid%1~=0 then return end
   local proc='/proc/'..pid..'/'
@@ -53,26 +72,13 @@ local function run(action)
    end
    f:close()
   end
-  result[key]=info
+  result.localCache=info
  end
  if id and id:match('^[%w_]+$') then
-  instance('localCache','/var/run/dnsmasq/dnsmasq.'..id..'.pid','/var/etc/dnsmasq.conf.'..id)
+  instance('/var/run/dnsmasq/dnsmasq.'..id..'.pid','/var/etc/dnsmasq.conf.'..id)
  end
- local path='/tmp/etc/passwall2/acl/acl_default_dnsmasq'
- instance('vpnCache',path..'.pid',path..'.conf')
  if lock then lock:close();return {found=result.found,flushed=result.flushed} end
- local cfg,g='passwall2','@global[0]'
- local function option(k)return c:get(cfg,g,k) end
- local section=(c:get_all(cfg,g) or {})['.name']
- if section then
-  local proto=option('remote_dns_protocol') or 'tcp'
-  local addr=proto=='doh' and (option('remote_dns_doh') or 'https://1.1.1.1/dns-query') or (option('remote_dns') or '1.1.1.1:53')
-  if proto=='doh' then addr=addr:match('^https://(%d+%.%d+%.%d+%.%d+)/dns%-query$')
-  else addr=addr:gsub(':53$','') end
-  result.remote={section=section,enabled=option('enabled')=='1',direct=option('remote_dns_detour')=='direct',
-    protocol=({tcp=true,udp=true,doh=true})[proto] and proto or 'other',
-    address=addr and addr:match('^%d+%.%d+%.%d+%.%d+$')}
- end
+ result.upstream=upstream(d)
  local bus=require('ubus').connect()
  if bus then
   local m=bus:call('dnsmasq','metrics',{})
