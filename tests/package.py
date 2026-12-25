@@ -33,8 +33,6 @@ acl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-manag
 assert json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-ussd']['write']['ubus']['x28.manager']==['ussd']
 vpnacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-vpn']
 assert vpnacl['read']['ubus']['x28.manager']==['vpn_status','egress'] and vpnacl['write']['ubus']['x28.manager']==['vpn']
-dnsacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-dns']
-assert dnsacl['read']['ubus']['x28.manager']==['dns_status'] and dnsacl['write']['ubus']['x28.manager']==['dns_test','dns_flush']
-assert set(rpc)-{'dns_status','dns_test','dns_flush','ussd','vpn_status','vpn','egress'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
+assert set(rpc)-{'ussd','vpn_status','vpn','egress'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
 assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status'}
 print('IPK packaging, file contents, executable modes, JSON, shell, RPC ACLs, AArch64 ELF passed')

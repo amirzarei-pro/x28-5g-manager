@@ -96,7 +96,7 @@ return view.extend({
 .xm .tile .icon{color:var(--pond)}
 .xm .tile b{display:block;font-size:clamp(18px,2.3cqw,24px);line-height:1.35;margin:5px 0 2px;letter-spacing:-.4px;text-align:right}
 .xm .tile small{color:var(--sub);font:12px/1.5 monospace}
-.xm .tabsx{display:grid;grid-template-columns:repeat(8,auto);border-bottom:1px solid var(--line);padding:0 10px}
+.xm .tabsx{display:grid;grid-template-columns:repeat(7,auto);border-bottom:1px solid var(--line);padding:0 10px}
 .xm .tabsx button,.xm .tabsx button.on{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--sub);padding:12px 3px 10px;border-radius:0;border-bottom:3px solid transparent;font-size:14px;overflow-wrap:normal;word-break:normal;line-height:1.5}
 .xm .tabsx button.on{border-color:var(--pond);color:var(--pond);font-weight:800}
 .xm .tabsx button:hover{background:var(--panel);color:var(--pond)}
@@ -157,6 +157,7 @@ return view.extend({
  .xm .rail>.line{display:none}
  .xm .exits{order:3;flex:1 0 100%}.xm .exitip{flex:1}
  .xm .tabsx{grid-template-columns:repeat(4,1fr);padding:0}
+ .xm .tabsx button:last-child{grid-column:span 2}
  .xm .tabsx button,.xm .tabsx button.on{padding-block:9px 6px}
  .xm .tile,.xm .sky,.xm .trend{padding-inline:15px}
 }
@@ -200,7 +201,7 @@ return view.extend({
   node.setAttribute('viewBox',box);node.setAttribute('class',cls);node.setAttribute('aria-hidden','true');
   node.innerHTML=body;to.appendChild(node);return node;
  }
- const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
+ const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
  function icon(to,i){let n=svg(to,'icon','0 0 24 24','<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'+paths[i]+'"/>');to.prepend(n);}
  const head=add(root,'div','spread topbar'),brand=add(head,'div','rowx');
  svg(brand,'mark','0 0 32 32','<path fill="currentColor" d="M0 27L7 15h6L6 27zm9 0L20 8h6L15 27zm9 0 8-13h6l-8 13z"/><circle cx="11" cy="8" r="4" fill="#119582"/>');
@@ -238,7 +239,7 @@ return view.extend({
  const themeKey='x28.manager.theme';
  let chartColors;
  const tools=add(head,'div','rowx'),fresh=add(tools,'span','muted');
- icon(button(tools,'تازه‌سازی',()=>{checkIP();refresh(true);},'refreshx'),4);
+ icon(button(tools,'تازه‌سازی',()=>{checkIP();refresh(true);},'refreshx'),3);
  const theme=button(tools,'',()=>{
   const value=root.dataset.theme==='dark'?'light':'dark';
   setTheme(value);
@@ -269,7 +270,7 @@ return view.extend({
  const canvas=add(trend,'canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label','روند تغییر RSRP برحسب dBm');
  const stats=add(root,'div','stats');
  function tile(title,i){const n=add(stats,'div','tile');icon(add(n,'div','muted',title),i);return [add(n,'b','num','—'),add(n,'small','num','')];}
- const lte=tile('سیگنال LTE',5),nr=tile('سیگنال 5G',5),down=tile('دانلود لحظه‌ای',6),up=tile('آپلود لحظه‌ای',7);
+ const lte=tile('سیگنال LTE',4),nr=tile('سیگنال 5G',4),down=tile('دانلود لحظه‌ای',5),up=tile('آپلود لحظه‌ای',6);
  const trialBox=add(root,'div','notice');trialBox.hidden=true;
  const timer=add(trialBox,'div'),trialActions=add(trialBox,'div','rowx');
  const keep=button(trialActions,'اتصال را بررسی کردم، نگه دار',()=>act('keep',s.trial.id),'primary');
@@ -341,21 +342,6 @@ return view.extend({
   }catch(e){upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
   finally{openingUp=false;}
  }
- let dns,loadingDNS=false;
- async function openDNS(){
-  if(loadingDNS)return;
-  loadingDNS=true;
-  try{
-   if(!dns){
-    resolver.textContent='در حال خواندن تنظیمات DNS…';
-    const m=await L.require('x28-manager.dns');
-    resolver.textContent='';
-    dns=m.mount(resolver,{add,button,writable});
-   }
-   if(!resolver.hidden)await dns.refresh();
-  }catch(e){resolver.textContent='بارگیری بخش DNS انجام نشد. دوباره وارد این بخش شوید.';dns=null;}
-  finally{loadingDNS=false;}
- }
  const tabs=add(root,'nav','tabsx'),panes=[],tabBtns=[];
  tabs.setAttribute('aria-label','بخش‌های مدیریت مودم');
  tabs.onkeydown=e=>{
@@ -364,18 +350,18 @@ return view.extend({
   if(j!=null){e.preventDefault();tabBtns[j].focus();}
  };
  function tab(title){let i=panes.length,p=add(root,'div','pane');panes.push(p);tabBtns.push(button(tabs,title,()=>show(i)));p.id='xm-pane-'+i;p.setAttribute('role','region');p.setAttribute('aria-label',title);
- tabBtns[i].setAttribute('aria-controls',p.id);icon(tabBtns[i],i>=4?chipIcon+i-6:i);return p;}
+ tabBtns[i].setAttribute('aria-controls',p.id);icon(tabBtns[i],i>=3?chipIcon+i-5:i);return p;}
  function show(i){
-  if(mail&&mail.busy()&&i!==4||vpn&&vpn.busy()&&i!==5)return;
-  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(i===3)openSpeed();else if(speed)speed.stop();if(i===1)drawCells();if(i===2)openDNS();
-  if(mail)mail.visible(i===4);
-  if(i===4)openMail();
-  if(i===5)openVPN();else if(vpn)vpn.clear();
-  if(i===6)openMonitor();
-  if(i===7)openUp();else if(uplink)uplink.leave();
+  if(mail&&mail.busy()&&panes[i]!==inbox||vpn&&vpn.busy()&&panes[i]!==tunnel)return;
+  panes.forEach((p,j)=>{p.hidden=i!==j;tabBtns[j].classList.toggle('on',i===j);tabBtns[j].setAttribute('aria-pressed',i===j);});if(panes[i]===tuning)openSpeed();else if(speed)speed.stop();if(i===1)drawCells();
+  if(mail)mail.visible(panes[i]===inbox);
+  if(panes[i]===inbox)openMail();
+  if(panes[i]===tunnel)openVPN();else if(vpn)vpn.clear();
+  if(panes[i]===resources)openMonitor();
+  if(panes[i]===upstream)openUp();else if(uplink)uplink.leave();
   foot.hidden=i>=2||!!s.trial||s.tune==='running';
  }
- const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),resolver=tab('DNS و کش'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
+ const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
  editor.classList.add('editor');
  const settings=add(editor,'div','spectrum'),rail=add(editor,'aside','rail'),recipe=add(rail,'div');
  const heading=(p,t)=>add(p,'div','labelx',t);
@@ -588,7 +574,7 @@ return view.extend({
  }
  function paint(){
   const busy=s.tune==='running',t=s.trial;
-  foot.hidden=!resolver.hidden||!tuning.hidden||!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
+  foot.hidden=!tuning.hidden||!!t||busy||!inbox.hidden||!tunnel.hidden||!resources.hidden||!upstream.hidden;
   const nextSource=s.source||'sim';
   sim.b.querySelector('span').textContent=srcNames[nextSource];
   if(lastSource&&lastSource!==nextSource)checkIP();

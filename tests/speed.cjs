@@ -59,7 +59,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    assert.deepEqual(await page.locator('.xs-readout b').allTextContents(),['100','64.00','16.00']);
    if(width===768)await page.locator('.xm').evaluate(e=>e.dataset.theme='dark');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await page.locator('#xm-pane-3').screenshot({path:'dist/speed'+width+'.png'});
+   await page.getByRole('region',{name:'بهینه‌سازی',exact:true}).screenshot({path:'dist/speed'+width+'.png'});
    await server.selectOption('auto');
    await page.evaluate(()=>window.targets=[]);
    await start.click();await stop.waitFor({state:'hidden'});

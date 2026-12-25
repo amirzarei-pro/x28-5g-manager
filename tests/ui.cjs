@@ -9,6 +9,8 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
  const btn=(name)=>page.getByRole('button',{name,exact:true});
  await page.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
  await page.waitForSelector('.xm .tech');
+ assert.deepEqual(await page.locator('.tabsx button').allTextContents(),['شبکه و باندها','سلول‌های اطراف','بهینه‌سازی','پیام‌ها','VPN','منابع','منبع اینترنت']);
+ assert(await page.locator('.tabsx button').evaluateAll(buttons=>buttons.every(b=>b.querySelector('path')?.getAttribute('d')?.startsWith('M')&&document.getElementById(b.getAttribute('aria-controls'))?.getAttribute('aria-label')===b.textContent)));
  await page.evaluate(async()=>{for(let i=0;i<30;i++){document.querySelector('.xm .refreshx').click();await new Promise(r=>setTimeout(r,12));}});
  await btn('B3').click();await btn('B7').click();await btn('n78').click();
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().map(a=>a.finished));});

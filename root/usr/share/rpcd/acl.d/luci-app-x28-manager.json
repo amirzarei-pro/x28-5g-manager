@@ -9,11 +9,6 @@
   "read": {"ubus":{"x28.manager":["vpn_status","egress"]}},
   "write": {"ubus":{"x28.manager":["vpn"]}}
  },
- "luci-app-x28-dns": {
-  "description": "Read X28 resolver status, test fixed DNS lookups and clear local caches",
-  "read": {"ubus":{"x28.manager":["dns_status"]}},
-  "write": {"ubus":{"x28.manager":["dns_test","dns_flush"]}}
- },
  "luci-app-x28-ussd": {
   "description": "Run a user-confirmed USSD request on the X28 SIM",
   "write": {"ubus":{"x28.manager":["ussd"]}}
