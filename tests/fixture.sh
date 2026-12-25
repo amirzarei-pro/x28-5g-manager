@@ -2,7 +2,7 @@
 set -eu
 umask 077
 tmp=$(mktemp -d /tmp/x28vpntest.XXXXXX)
-trap 'rm -rf "$tmp/secret" "$tmp/iface" "$tmp/meta"; rm -f "$tmp"/xm*.auth "$tmp"/*.stdin "$tmp/routes.json" "$tmp"/test-*.json "$tmp/mh.json"; rm -f "$tmp"/binver_* "$tmp/leases" "$tmp/combo.json"; for f in network dhcp firewall wireless; do rm -f "$tmp/$f" "$tmp/changes/$f";done; rm -f "$tmp/sample.json" "$tmp/passwall2" "$tmp/changes/passwall2" "$tmp/x28-vpn.lock"; rmdir "$tmp/changes" "$tmp"' EXIT
+trap 'rm -rf "$tmp/secret" "$tmp/iface" "$tmp/meta"; rm -f "$tmp"/xm*.auth "$tmp"/*.stdin "$tmp/routes.json" "$tmp"/test-*.json; rm -f "$tmp"/binver_* "$tmp/leases" "$tmp/combo.json"; for f in network dhcp firewall wireless; do rm -f "$tmp/$f" "$tmp/changes/$f";done; rm -f "$tmp/sample.json" "$tmp/passwall2" "$tmp/changes/passwall2" "$tmp/x28-vpn.lock"; rmdir "$tmp/changes" "$tmp"' EXIT
 mkdir "$tmp/changes"
 printf "config global\n option enabled '0'\nconfig global_forwarding\n option ipv6_tproxy '0'\n" > "$tmp/passwall2"
 printf "config interface lan\n option proto static\n option device br-lan\n option ipaddr '192.168.2.1'\n option netmask '255.255.255.0'\n" > "$tmp/network"
@@ -19,4 +19,4 @@ for f in "$tmp"/test-*.json; do
 done
 xray run -test -format json -c stdin: < "$tmp/test-helper.json" | grep -F "Configuration OK"
 mkdir "$tmp/meta"
-GOMEMLIMIT=40MiB GOMAXPROCS=2 "${META:-/usr/libexec/x28-mihomo}" -t -d "$tmp/meta" -f "$tmp/mh.json"
+GOMEMLIMIT=40MiB GOMAXPROCS=2 "${META:-/usr/libexec/x28-mihomo}" -t -d "$tmp/meta" -f "$tmp/routes.json"

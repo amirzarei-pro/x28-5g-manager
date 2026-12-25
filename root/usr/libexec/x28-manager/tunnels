@@ -40,7 +40,12 @@ if arg[1]=='_wg' then
 elseif arg[1]=='_meta' then
  local cfg=profiles.meta(nodes)
  assert(#cfg.listeners>0)
- local path=file('routes.json',json.stringify(cfg))
+ -- Mihomo reads JSON as YAML. Drop optional slash escapes from JSON-C,
+ -- matching one escape at a time so a literal backslash stays intact.
+ local data=json.stringify(cfg):gsub('\\.',function(escape)
+  if escape=='\\/' then return '/' end
+ end)
+ local path=file('routes.json',data)
  n.exec(profiles.engines.tuic,'-d',dir,'-f',path)
 else
  for _,v in ipairs(nodes)do

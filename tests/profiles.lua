@@ -4,7 +4,7 @@ do
  local key2=nx.bin.b64encode(string.rep('B',32))
  local conf='[Interface]\nAddress=10.9.0.2/32\nPrivateKey='..key1..'\n[Peer]\nPublicKey='..key2..'\nAllowedIPs=0.0.0.0/0\nEndpoint=192.0.2.1:51820'
  local awg=conf:gsub('%[Peer%]','Jc=4\nJmin=40\nJmax=70\nS1=40\nS2=90\nH1=221\nH2=222\nH3=223\nH4=224\n[Peer]')
- local header=nx.bin.b64encode(string.rep('D',32))
+ local header=nx.bin.b64encode(string.rep('?',32)) -- includes / in base64
  local extra='S3=13\nS4=14\nI1=<r 128>\nHeaderProtectionKey='..header..'\nContentPaddingAddition=0-32\nRekeyAfterTime=110-120\nRekeyTimeout=4-5\nRejectAfterTime=175-180\nKeepaliveTimeout=9-10\nMaxHandshakeAttempts=15-18\nRandomTrailers=on\nDisableCookies=on\n'
  local extended=awg:gsub('%[Peer%]',extra..'[Peer]')
  local ovpn='client\ndev tun\nproto udp\nremote vpn.example.org 1194\n<ca>\n'..string.rep('TEST\n',3000)..'</ca>\nauth-user-pass'
@@ -85,7 +85,6 @@ do
  assert(ext['rekey-after-time']=='110-120' and ext['rekey-timeout']=='4-5')
  assert(ext['reject-after-time']=='175-180' and ext['keepalive-timeout']=='9-10')
  print('AWG legacy and 3.1: fields, ranges, flags, privacy and validation OK')
- local f=assert(io.open(tmp..'/mh.json','w'));f:write(json.stringify(cfg));f:close()
  local ac=profiles.active(db,{read=function()return all[3]['.name'],{networks={{route=all[4]['.name']}},devices={{route=all[3]['.name']},{route=all[5]['.name']}}}end})
  assert(#ac==3)
  print('external profile redaction, plan, validation OK')
