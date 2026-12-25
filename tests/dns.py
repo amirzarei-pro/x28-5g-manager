@@ -14,6 +14,9 @@ def run(action,case=''):
  package.loaded['luci.jsonc']={stringify=function(v)return v end,parse=function()
   return {site=case=='site' and 'instagram' or case=='invalid' and 'private.invalid' or nil}
  end}
+ package.loaded['luci.ip']={
+  IPv4=function(v)return v:match('^%d+%.%d+%.%d+%.%d+$') end,
+  IPv6=function(v)if v=='2001:db8::1' or v=='::1' then return v end end}
  package.loaded['nixio']={
   open=function()return {lock=function()return case~='locked' end,close=function() end}end,
   kill=function(pid,sig)assert(pid==20 and sig==1);signals=signals+1;return true end,
@@ -32,13 +35,21 @@ def run(action,case=''):
    return 'dnsmasq\0-C\0'..conf..'\0'
   end}
  io.open=function(f)
-  return {lines=function()return (f==conf and 'cache-size=512' or 'cache-size=0'):gmatch('[^\n]+') end,close=function()end}
+  local data='cache-size=512'
+  if f~=conf then
+   assert(f=='/tmp/resolv.conf.d/resolv.conf.auto')
+   if case=='missing' then return nil end
+   data='# ignore\nnameserver 192.0.2.1\n nameserver 192.0.2.1\nnameserver ::1\nnameserver 2001:db8::1\nnameserver 127.0.0.1\nnameserver bogus'
+  end
+  return {lines=function()return data:gmatch('[^\n]+') end,close=function()end}
  end
  package.loaded.uci={cursor=function()return {
   get_all=function(_,cfg)
    assert(cfg=='dhcp')
    local d={['.name']='cfg01',cachesize='512'}
-   if case=='manual' then d.noresolv='1';d.server={'9.9.9.9','8.8.8.8'}
+   if case=='manual' then d.noresolv='1';d.server={'9.9.9.9','8.8.8.8','2001:db8::1'}
+   elseif case=='custom' then d.resolvfile='/custom'
+   elseif case=='file' then d.serversfile='/custom'
    elseif case=='scoped' then d.noresolv='1';d.server={'/intranet.invalid/192.0.2.1'}
    elseif case=='local' then d.noresolv='1';d.server={'127.0.0.1#1234'}
    elseif case=='mixed' then d.server={'1.1.1.1'} end
@@ -56,8 +67,11 @@ g=run('dns_status')
 assert g.result.upstream.mode=='auto' and g.result.stats.inserted==7
 assert g.result.localCache.size==512 and g.result.found==1
 assert g.result.vpnCache is None and g.result.remote is None
-assert run('dns_status','manual').result.upstream.second=='8.8.8.8'
-for case in ('scoped','local','mixed'):assert run('dns_status',case).result.upstream.mode=='advanced'
+assert list(g.result.upstream.automatic.values())==['192.0.2.1','2001:db8::1']
+assert len(run('dns_status','missing').result.upstream.automatic)==0
+u=run('dns_status','manual').result.upstream
+assert u.mode=='manual' and not u.usesAuto and list(u.servers.values())==['9.9.9.9','8.8.8.8','2001:db8::1']
+for case in ('scoped','local','mixed','custom','file'):assert run('dns_status',case).result.upstream.mode=='advanced'
 assert run('dns_flush').signals==1
 assert run('dns_test','site').calls==2
 assert run('dns_test','invalid').calls==0

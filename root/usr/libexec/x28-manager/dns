@@ -16,20 +16,42 @@ local function busy()
  return fs.access('/var/lock/x28-vpn-applying') or fs.access('/tmp/x28-wlan/pending') or
   fs.access('/etc/x28-uplink-trial/id') or fs.access('/etc/x28-manager.pending') or fs.access('/etc/x28-autotune.running') or false
 end
--- Only plain, exclusive IPv4 lists can be replaced by this small editor.
--- Leave scoped domains, local forwarders and mixed resolver setups intact.
+-- Read only the standard netifd files. Never expose resolver comments or scoped rules.
 local function upstream(d)
- local servers=d.server or {}
- local manual=d.noresolv=='1'
- if type(servers)=='string' then servers={servers} end
- if #servers==0 and not manual then return {mode='auto'} end
- if manual and #servers>0 and #servers<=2 then
-  for _,v in ipairs(servers)do
-   if not v:match('^%d+%.%d+%.%d+%.%d+$') or v:match('^127%.') or v:match('^0%.') then return {mode='advanced'} end
-  end
-  return {mode='manual',first=servers[1],second=servers[2]}
+ local ip=require 'luci.ip'
+ local function plain(v)
+  if type(v)~='string' or #v>45 or v:find('[^%x:.]') then return end
+  local a=v:find(':',1,true) and ip.IPv6(v) or ip.IPv4(v)
+  if not a then return end
+  local text=tostring(a)
+  if text:match('^127%.') or text:match('^0%.') or text=='::1' or text=='::' then return end
+  return text
  end
- return {mode='advanced'}
+ local path=d.resolvfile or '/tmp/resolv.conf.d/resolv.conf.auto'
+ local standard=path=='/tmp/resolv.conf.d/resolv.conf.auto' or path=='/tmp/resolv.conf.auto'
+ local auto,seen={},{}
+ local f=standard and io.open(path,'r')
+ if f then
+  for line in f:lines()do
+   local addr=plain(line:match('^%s*nameserver%s+(%S+)'))
+   if addr and not seen[addr] then auto[#auto+1]=addr;seen[addr]=true end
+  end
+  f:close()
+ end
+ local servers=d.server or {}
+ if type(servers)=='string' then servers={servers} end
+ local manual={}
+ local special=not standard or d.serversfile~=nil
+ for _,v in ipairs(servers)do
+  local addr=plain(v)
+  if addr then manual[#manual+1]=addr else special=true end
+ end
+ local mode='advanced'
+ if not special then
+  if #servers==0 and (not d.noresolv or d.noresolv=='0') then mode='auto'
+  elseif #servers>0 and d.noresolv=='1' then mode='manual' end
+ end
+ return {mode=mode,automatic=auto,servers=manual,usesAuto=d.noresolv~='1'}
 end
 local function run(action)
  local lock

@@ -12,19 +12,57 @@ const remove=rpc.declare({object:'uci',method:'delete',params:['config','section
 
 return baseclass.extend({
  mount(host,{add,button,writable}){
-  add(host,'style').textContent=
-   '.xm .dnsgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;margin-top:16px}'+
-   '.xm .dnsgrid section{min-width:0}.xm .dnsgrid aside{background:var(--panel);padding:var(--gap);border-radius:var(--curve);min-width:0}'+
-   '.xm .dnsgrid label{display:grid;gap:5px;flex:1 1 150px;min-width:0;margin:0;color:inherit;font:inherit}'+
-   '.xm .dnsgrid :is(input,select){width:100%;min-width:0}.xm .dnsgrid .rowx{margin:12px 0;align-items:flex-end}'+
-   '.xm .dnsgrid .recipe{flex-wrap:wrap;gap:6px}.xm .dnsgrid .recipe strong{direction:rtl}.xm .dnsresult .recipe:first-child{border:0}.xm .dnsresult{color:var(--pond);background:var(--surface);padding:10px 14px;border-radius:var(--curve);margin-top:10px}'+
-   '.xm .dnsgrid .muted+button{margin-top:12px}.xm .dnsgrid summary{cursor:pointer;padding:10px 0;color:var(--pond)}@container(max-width:690px){.xm .dnsgrid{grid-template-columns:1fr}}';
+  add(host,'style').textContent=`
+.xm .dnsgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;margin-top:16px}
+.xm .dnsgrid :is(section,aside,.daddr){min-width:0}
+.xm .dnsgrid aside{background:var(--panel);padding:var(--gap);border-radius:var(--curve)}
+.xm .dnsgrid label{display:grid;gap:5px;flex:1 1 150px;min-width:0;margin:0;color:inherit;font:inherit}
+.xm .dnsgrid :is(input,select){width:100%;min-width:0}
+.xm .dnsgrid .rowx{align-items:flex-end}
+.xm .dnsgrid .recipe{flex-wrap:wrap;gap:6px}
+.xm .dnsgrid .recipe strong{direction:rtl}
+.xm .dnsresult .recipe:first-child{border:0}
+.xm .dnsresult{background:var(--surface);padding:6px 12px;border-radius:var(--curve)}
+.xm .dnsgrid summary{cursor:pointer;padding:10px 0;color:var(--pond)}
+.xm .dnsgrid .dcount,.xm .dnsgrid .dindex{align-self:center;line-height:26px;min-width:26px;text-align:center;border-radius:6px;font-weight:700;color:var(--pond);background:var(--tint)}
+.xm .dnsgrid .dmodes{display:flex;border-radius:var(--curve);background:var(--soft);padding:3px}
+.xm .dmodes button{border:0;background:transparent;min-width:76px}
+.xm .dmodes button[aria-pressed=true]{color:var(--pond);background:var(--paper);box-shadow:var(--shadow);font-weight:800}
+.xm .dnsgrid section>.muted,.xm .dnsgrid aside>.rowx{margin-block:10px}
+.xm .drows{border-block:1px solid var(--line)}
+.xm .drows>.muted{padding-block:14px}
+.xm .drow{display:flex;align-items:baseline;gap:9px;padding:9px 0}
+.xm .drow+.drow{border-top:1px solid var(--line)}
+.xm .daddr{flex:1}
+.xm .daddr :is(input,bdi){font:600 16px/1.5 ui-monospace,monospace;text-align:right}
+.xm .daddr bdi{display:block;overflow-wrap:anywhere;padding-inline:8px}
+.xm .drow.long{flex-wrap:wrap}
+.xm .drow.long .daddr{flex-basis:calc(100% - 42px)}
+.xm .drow.long button:first-of-type{margin-inline-start:auto}
+.xm .drow button,.xm .dcontrols .dadd{color:var(--pond);padding-inline:9px}
+.xm .drow .dremove{color:var(--danger);border-color:transparent;background:transparent}
+.xm .derror{font-size:13px;color:var(--danger)}
+.xm .dpresets{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.xm .dpresets button{background:var(--panel);border-color:var(--line);flex:auto;padding:6px 8px;font-size:13px;color:var(--pond)}
+.xm .dpresets .num{margin-inline:6px;color:var(--sub)}
+.xm .dnsgrid .dcontrols{margin-top:10px}
+@container(max-width:840px){.xm .dnsgrid{grid-template-columns:1fr}}
+@container(max-width:500px){
+ .xm .drow{gap:4px}.xm .drow button{padding-inline:5px}
+ .xm .daddr :is(input,bdi){font-size:14px;padding-inline:4px}
+ .xm .dnsgrid aside label{flex-basis:190px}
+ .xm .drow .dindex{display:none}
+ .xm .dpresets{gap:5px}.xm .dpresets button{flex:1;padding-inline:4px;font-size:12px}
+ .xm .dpresets .num{display:block;margin:0}
+ .xm .dnsgrid .dcontrols .rowx{width:100%}.xm .dcontrols .primary{flex:auto}
+}
+`;
   const top=add(host,'div','spread');add(top,'div','labelx','DNS و کش');
   button(top,'تازه‌سازی وضعیت',()=>refresh(true));
   const note=add(host,'div','muted');note.setAttribute('role','status');
   const grid=add(host,'div','dnsgrid');
-  let locked=false,dirty=false;
-  const say=(text,bad=false)=>{note.textContent=text;note.style.color=bad?'var(--danger)':'';};
+  let locked=false,serverDirty=false,cacheDirty=false;
+  const say=(text,bad=false)=>{note.hidden=!text;note.textContent=text;note.style.color=bad?'var(--danger)':'';};
   const number=n=>Number.isInteger(n)?n.toLocaleString('fa-IR'):'—';
   const label=(box,text)=>add(box,'div','labelx',text);
   const hint=(box,text)=>add(box,'div','muted',text);
@@ -46,14 +84,14 @@ return baseclass.extend({
    finally{controls.forEach(n=>n.disabled=false);locked=false;host.removeAttribute('aria-busy');}
   }
   function refresh(force=false){
-   if(dirty&&(!force||!confirm('تغییرات ثبت‌نشدهٔ این بخش کنار گذاشته شوند؟')))return;
+   if((serverDirty||cacheDirty)&&(!force||!confirm('تغییرات ثبت‌نشدهٔ این بخش کنار گذاشته شوند؟')))return;
    return run(async()=>{
     say('در حال خواندن تنظیمات…');
     const s=await read();
     if(!s||s.error||!s.section||!s.upstream)throw Error();
-    grid.textContent='';dirty=false;render(s);
+    grid.textContent='';serverDirty=cacheDirty=false;render(s);
     say(s.busy?'آزمایش یا تغییر شبکه در جریان است. بعد از پایان، وضعیت را تازه کنید.':
-     !writable?'تنظیمات فقط خواندنی است.':'تغییرات را پیش از اعمال در پنجرهٔ LuCI بازبینی کنید.');
+     !writable?'تنظیمات فقط خواندنی است.':'');
    });
   }
   function render(s){
@@ -69,13 +107,13 @@ return baseclass.extend({
       say('ابتدا تغییرات قبلی را در LuCI اعمال یا لغو کنید.',true);return;
      }
      const latest=await read();
-     const state=v=>[v.section,v.size,v.upstream?.mode,v.upstream?.first,v.upstream?.second];
+     const state=v=>[v.section,v.size,v.upstream?.mode,v.upstream?.servers,v.upstream?.automatic];
      if(latest.error||latest.busy||JSON.stringify(state(s))!==JSON.stringify(state(latest))){
       say('وضعیت مودم تغییر کرده است. وضعیت را تازه کنید.',true);return;
      }
      if(reset)await remove('dhcp',s.section,['server','noresolv']);
      else await stage('dhcp',s.section,values);
-     dirty=false;
+     if(values.cachesize!=null)cacheDirty=false;else serverDirty=false;
      say('تغییرات در انتظار تأیید LuCI است. برای اعمال Save & Apply و برای لغو Revert را بزنید.');
      try{
       await ui.changes.init();
@@ -83,52 +121,154 @@ return baseclass.extend({
      }catch(e){say('تغییر ثبت شد. برای بازبینی، صفحه را تازه کنید و تغییرات ذخیره‌نشدهٔ LuCI را باز کنید.',true);}
     });
    }
-   label(main,'سرور DNS مودم');
-   hint(main,'برای هر نام و نوع رکورد، مودم ابتدا کش را بررسی می‌کند. اگر پاسخ معتبر نداشت، از سرور بالادست می‌پرسد.');
-   if(up.mode==='advanced'){
-    hint(main,'تنظیمات اختصاصی شناسایی شد. برای حفظ قوانین فعلی، سرورها را در بخش DHCP and DNS در LuCI ویرایش کنید.');
-   }else{
-    const row=add(main,'div','rowx');
-    const choices=[['auto','خودکار'],['1.1.1.1','Cloudflare'],['8.8.8.8','Google'],['9.9.9.9','Quad9'],['custom','دلخواه']];
-    const selected=up.mode==='auto'?'auto':choices.some(v=>v[0]===up.first)?up.first:'custom';
-    const provider=select(row,'ارائه‌دهنده',choices,selected);
-    const address=(text,placeholder,value)=>{
-     const input=field(row,text,'input');input.dir='ltr';input.maxLength=15;input.placeholder=placeholder;
-     input.value=value||'';input.disabled=!editable;
-     input.oninput=()=>{input.value=input.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));input.removeAttribute('aria-invalid');};
-     return input;
-    };
-    const ip=address('آدرس IPv4','1.1.1.1',selected==='custom'?up.first:'');
-    const extra=address('سرور دوم (اختیاری)','1.0.0.1',up.second);
-    const why=hint(main,'');
-    const apply=button(main,'بازبینی تغییر DNS',()=>{
-     if(provider.value==='auto')return save({},up.mode==='manual');
-     const first=provider.value==='custom'?ip.value.trim():provider.value;
-     const second=extra.value.trim();
-     for(const [box,value] of [[ip,first],[extra,second]]){
-      if(box===extra&&!value)continue;
-      const parts=value.split('.');
-      if(parts.length!==4||parts.some(i=>!/^(0|[1-9]\d{0,2})$/.test(i)||+i>255)||+parts[0]===0||+parts[0]===127||+parts[0]>=224||value===location.hostname||box===extra&&value===first){
-       box.setAttribute('aria-invalid','true');say('یک IPv4 معتبر و متفاوت از آدرس مودم و سرور دیگر وارد کنید.',true);box.focus();return;
-      }
-     }
-     if(first===up.first&&second===(up.second||''))return save({});
-     return save({noresolv:'1',server:second?[first,second]:[first]});
-    },'primary');
-    provider.onchange=()=>{
-     ip.parentNode.hidden=provider.value!=='custom';extra.parentNode.hidden=provider.value==='auto';
-     ip.removeAttribute('aria-invalid');extra.removeAttribute('aria-invalid');
-     why.textContent=provider.value==='auto'?'از DNS دریافتی اتصال اینترنت استفاده می‌شود.':
-      (provider.value==='custom'?'':'نشانی انتخابی ⁦'+provider.value+'⁩ • ')+'در حالت دستی فقط سرورهای این بخش برای درخواست‌های عمومی dnsmasq استفاده می‌شوند.';
-    };
-    provider.disabled=apply.disabled=!editable;provider.onchange();
+   const head=add(main,'div','spread'),heading=add(head,'div','rowx');
+   label(heading,'سرورهای DNS');
+   const total=add(heading,'span','dcount');
+   const automatic=Array.isArray(up.automatic)?up.automatic:[];
+   const stored=Array.isArray(up.servers)?up.servers:[];
+   const special=up.mode!=='auto'&&(up.mode!=='manual'||!stored.length);
+   const presets=[['Cloudflare','1.1.1.1'],['Google','8.8.8.8'],['Quad9','9.9.9.9']];
+   const modes=add(head,'div','dmodes');
+   modes.setAttribute('role','group');modes.setAttribute('aria-label','روش انتخاب سرور');
+   const autoBtn=button(modes,'خودکار',()=>switchMode('auto'));
+   const manualBtn=button(modes,'دستی',()=>switchMode('manual'));
+   modes.hidden=special;
+   const explanation=hint(main,'');
+   const rows=add(main,'div','drows');
+   const shortcuts=add(main,'div','dpresets');
+   const controls=add(main,'div','spread dcontrols');
+   const plus=button(controls,'افزودن سرور',()=>append(''),'dadd');
+   const actions=add(controls,'div','rowx');
+   const reset=button(actions,'لغو ویرایش',()=>{
+    mode=up.mode;draft=initial.slice();draw();(mode==='manual'?manualBtn:autoBtn).focus();
+   });
+   const review=button(actions,'بازبینی تغییر DNS',submit,'primary');
+   const initial=up.mode==='manual'?stored:automatic;
+   let mode=up.mode,draft=initial.slice();
+   const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+   const changed=()=>mode!==up.mode||mode==='manual'&&!same(draft,stored);
+   function normalize(value){
+    if(value.includes(':')){
+     if(!/^[a-fA-F0-9:]+$/.test(value))return '';
+     try{
+      const v=new URL('http://['+value+']/').hostname.slice(1,-1);
+      return /^(::($|1$|ffff:)|ff|fe[89ab])/.test(v)?'':v;
+     }catch(e){return '';}
+    }
+    const parts=value.split('.');
+    return parts.length===4&&parts.every(p=>/^(0|[1-9]\d{0,2})$/.test(p)&&+p<256)&&
+     +parts[0]>0&&+parts[0]!==127&&+parts[0]<224?value:'';
    }
+   function sync(){
+    const modified=changed();
+    serverDirty=modified||(!special&&mode==='auto'&&!same(draft,initial));
+    reset.hidden=!serverDirty;
+    review.hidden=!modified;
+    review.disabled=!editable||!modified||(mode==='manual'&&!draft.length);
+    explanation.textContent=special?'تنظیمات اختصاصی دارید. برای ویرایش قوانین از DHCP and DNS در LuCI استفاده کنید.':
+     mode==='auto'?(up.mode==='manual'?'پس از تأیید، فهرست دستی حذف می‌شود و مودم DNS را از اتصال اینترنت می‌گیرد.':'آدرس‌ها از اتصال اینترنت دریافت شده‌اند. ویرایش، یک فهرست دستی می‌سازد.'):
+     !draft.length?'حداقل یک سرور اضافه کنید یا حالت خودکار را انتخاب کنید.':
+     modified?'پیش‌نویس دستی است. تا تأیید در LuCI، تنظیمات فعلی حفظ می‌شوند.':'برای ویرایش، آدرس هر سرور را تغییر دهید.';
+   }
+   function switchMode(next){
+    if(next===mode||!editable||special)return;
+    mode=next;
+    if(next==='manual'&&!draft.length)draft.push('');
+    draw();
+   }
+   function focusAt(index){
+    const input=rows.querySelectorAll('input')[index];
+    if(input){input.focus();input.select();}else plus.focus();
+   }
+   function editVisible(){
+    if(!editable||special)return false;
+    if(mode==='auto'){
+     if(!same(draft,initial)&&!same(draft,automatic)&&!confirm('پیش‌نویس دستی با آدرس‌های خودکار جایگزین شود؟'))return false;
+     draft=automatic.slice();mode='manual';
+    }
+    return true;
+   }
+   function append(value){
+    if(!editVisible())return;
+    let i=draft.indexOf(value);
+    if(i<0){
+     i=draft.indexOf('');
+     if(i<0)i=draft.length;
+     draft[i]=value;
+    }
+    draw();focusAt(i);
+   }
+   for(const [name,ip] of presets){
+    const b=button(shortcuts,name,()=>append(ip));
+    add(b,'span','num',ip);b.setAttribute('aria-label','افزودن '+name+' '+ip);b.disabled=!editable;
+   }
+   function draw(){
+    rows.textContent='';
+    const auto=mode==='auto';
+    const list=special?[...stored,...(up.usesAuto?automatic:[])]:auto?automatic:draft;
+    total.textContent=number(list.length);
+    for(const b of [autoBtn,manualBtn]){
+     b.setAttribute('aria-pressed',String(auto===(b===autoBtn)));b.disabled=!editable;
+    }
+    controls.hidden=shortcuts.hidden=special||!editable;
+    if(!list.length)hint(rows,auto?'هنوز آدرسی از اتصال اینترنت دریافت نشده است.':special?'آدرس عمومی قابل نمایش نیست.':'فهرست دستی خالی است.');
+    list.forEach((value,i)=>{
+     const row=add(rows,'div',value.length>15?'drow long':'drow'),n=number(i+1);
+     add(row,'span','dindex',n);
+     const box=add(row,'div','daddr');
+     if(auto||special||!editable){
+      const address=add(box,'bdi','',value);
+      address.dir='ltr';
+     }else{
+      const input=add(box,'input');
+      input.dir='ltr';input.value=value;input.placeholder='IPv4 / IPv6';input.spellcheck=false;input.autocomplete='off';
+      input.setAttribute('aria-label','آدرس سرور '+n);
+      const err=add(box,'div','derror');err.setAttribute('role','alert');err.id='xm-dns-error-'+i;
+      input.setAttribute('aria-describedby',err.id);
+      input.oninput=()=>{
+       for(const field of rows.querySelectorAll('[aria-invalid="true"]')){
+        field.nextElementSibling.textContent='';field.removeAttribute('aria-invalid');
+       }
+       input.value=input.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));
+       draft[i]=input.value.trim();sync();
+      };
+     }
+     if(special||!editable)return;
+     if(auto)button(row,'ویرایش',()=>{if(editVisible()){draw();focusAt(i);}},'dedit').setAttribute('aria-label','ویرایش سرور '+n);
+     const del=button(row,'حذف',()=>{
+      if(!editVisible())return;
+      draft.splice(i,1);draw();focusAt(Math.min(i,draft.length-1));
+     },'dremove');
+     del.setAttribute('aria-label','حذف سرور '+n);
+    });
+    sync();
+   }
+   function submit(){
+    if(special||!editable||!changed())return;
+    if(mode==='auto')return save({},true);
+    if(!draft.length)return;
+    const inputs=rows.querySelectorAll('input'),values=draft.map(normalize);
+    let invalid;
+    inputs.forEach((input,i)=>{
+     const value=values[i];
+     const message=!value?'یک آدرس IPv4 یا IPv6 معتبر وارد کنید.':
+      value===location.hostname.replace(/^\[|\]$/g,'')?'آدرس خود مودم را وارد نکنید.':
+      values.indexOf(value)!==i?'این آدرس در ردیف '+number(values.indexOf(value)+1)+' وجود دارد.':'';
+     input.nextElementSibling.textContent=message;
+     input.setAttribute('aria-invalid',String(!!message));
+     if(message&&!invalid)invalid=input;
+    });
+    if(invalid){invalid.focus();return;}
+    if(up.mode==='manual'&&same(values,stored)){draft=values;draw();return;}
+    return save({noresolv:'1',server:values});
+   }
+   draw();
    line(main);
-   label(main,'ظرفیت کش محلی');
+   label(main,'کش محلی');
    const row=add(main,'div','rowx');
    const size=field(row,'تعداد رکورد در dnsmasq','input');
    size.dir='ltr';size.inputMode='numeric';size.maxLength=4;size.value=s.size??'';size.placeholder='پیش‌فرض سیستم';
-   size.oninput=()=>{size.value=size.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));size.removeAttribute('aria-invalid');};
+   size.oninput=()=>{size.value=size.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));size.removeAttribute('aria-invalid');cacheDirty=size.value!==String(s.size??'');};
    const applySize=button(row,'بازبینی ظرفیت',()=>{
     if(!/^(0|[1-9]\d{0,3})$/.test(size.value)||+size.value>4096){
      say('ظرفیت را بین ۰ و ۴۰۹۶ رکورد وارد کنید.',true);size.setAttribute('aria-invalid','true');size.focus();return;
@@ -136,12 +276,13 @@ return baseclass.extend({
     return save(+size.value===s.size?{}:{cachesize:size.value});
    });
    size.disabled=applySize.disabled=!editable;
-   hint(main,'صفر کش محلی را خاموش می‌کند. ظرفیت بالاتر حافظهٔ بیشتری می‌گیرد. تغییر ظرفیت ممکن است DNS را لحظه‌ای قطع کند.');
-   hint(main,'این تنظیمات فقط برای سرویس اصلی مودم است. درخواست‌هایی که به سرویس دیگری هدایت می‌شوند، کش جداگانه دارند.');
-   label(side,'وضعیت کش');
+   hint(main,'بین ۰ تا ۴۰۹۶ رکورد وارد کنید. صفر کش را خاموش می‌کند.');
+
+   label(side,'وضعیت فعلی مودم');
    const status=v=>!v?'شناسایی نشد':v.size===0?'خاموش':v.size==null?'پیش‌فرض':number(v.size)+' رکورد';
    item(side,'ظرفیت محلی',status(s.localCache));
    item(side,'تنظیم فعلی',up.mode==='auto'?'خودکار':up.mode==='manual'?'دستی':'اختصاصی');
+   hint(side,'درخواست‌هایی که به سرویس دیگری هدایت می‌شوند، کش جداگانه دارند.');
    if(s.stats){
     const details=add(side,'details');add(details,'summary','','آمار نمونهٔ محلی');
     hint(details,'شمارنده‌های تجمعی سرویس اصلی از آخرین راه‌اندازی');
@@ -158,10 +299,10 @@ return baseclass.extend({
    clear.disabled=!editable||!s.found;
    line(side);
    label(side,'زمان پاسخ DNS');
-   hint(side,'نام دامنه دو بار از مسیر فعلی مودم پرسیده می‌شود. پاسخ سریع‌تر به‌تنهایی استفاده از کش اصلی را ثابت نمی‌کند.');
+   hint(side,'آزمون از تنظیمات فعلی مودم استفاده می‌کند.');
    const site=select(add(side,'div','rowx'),'دامنهٔ آزمون',[['cloudflare','www.cloudflare.com'],['google','google.com'],['instagram','instagram.com']],'cloudflare');
    const times=add(side,'div','dnsresult');times.hidden=true;times.setAttribute('role','status');
-   const test=button(add(side,'div','rowx'),'آزمون DNS',()=>run(async()=>{
+   const test=button(site.parentNode.parentNode,'آزمون DNS',()=>run(async()=>{
     times.hidden=false;times.textContent='در حال اندازه‌گیری…';
     try{
      const result=await measure(site.value);
@@ -173,7 +314,7 @@ return baseclass.extend({
    }));
    test.disabled=!writable;
    site.onchange=()=>{times.hidden=true;};
-   main.oninput=main.onchange=()=>{dirty=true;};
+
   }
   return {refresh};
  }

@@ -27,7 +27,7 @@ const demoNetworks=[{id:'default_radio_2g',name:'X28 Home',band:'2g'},{id:'defau
 const vpnState={policy:{networks:demoNetworks.map(n=>({...n,route:''}))},feeds:[],clients:[{mac:'02:00:00:00:00:11',name:'Living-Room TV',ip:'192.168.2.111'},{mac:'02:00:00:00:00:12',name:'MacBook',ip:'192.168.2.112'},{mac:'02:00:00:00:00:13',name:'Phone',ip:'192.168.2.113'}],enabled:false,client:true,running:false,selected:'',nodes:[{id:'n1',name:'سرور آزمایشی',protocol:'vless'}]};
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
-const dnsDemo={section:'sample',size:1000,localCache:{size:1000},upstream:{mode:'auto'},found:1,stats:{forwarded:320,inserted:521,evicted:0,unanswered:1}};
+const dnsDemo={section:'sample',size:1000,localCache:{size:1000},upstream:{mode:'auto',automatic:['192.0.2.53','192.0.2.54'],servers:[],usesAuto:true},found:1,stats:{forwarded:320,inserted:521,evicted:0,unanswered:1}};
 const ui={changes:{init:async()=>{},displayChanges:()=>alert('پیش‌نمایش آفلاین است. هیچ تغییری روی مودم اعمال نمی‌شود.')}};
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
  if(method==='dns_status')return structuredClone(dnsDemo);
