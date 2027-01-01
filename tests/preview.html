@@ -36,7 +36,7 @@ const demoCores={
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
- if(method==='diagnostics')return {panel:'/*VERSION*/',openwrt:'23.05.5',kernel:'5.15.167',logread:true,events:[{source:'rpcd',code:'timeout',count:2}]};
+ if(method==='diagnostics')return {panel:'/*VERSION*/',openwrt:'23.05.5',kernel:'5.15.167',logread:true,uptime:7581,available_kb:221064,events:[{source:'rpcd',code:'timeout',count:2,time:'14:23:10'}]};
  if(method==='access')return {access:true};
  if(method==='update_check'){
   demoInstall.checks++;

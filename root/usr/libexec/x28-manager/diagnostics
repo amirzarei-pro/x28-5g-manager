@@ -17,6 +17,9 @@ local signatures={
  {'crash loop','crash-loop'},{'oops:','oops'},{'unable to handle kernel','oops'},
  {'soft lockup','lockup'},{'hard lockup','lockup'},{'watchdog timeout','watchdog'},
  {'no space left on device','storage-full'},{'stack traceback','lua-error'},
+ {'connection refused','refused'},{'network is unreachable','unreachable'},{'no route to host','unreachable'},
+ {'certificate verify failed','certificate'},{'permission denied','permission'},
+ {'address already in use','bind'},{'cannot allocate memory','oom'},{'could not resolve host','dns'},
  {'timed out','timeout'},{'timeout','timeout'},{'failed','failed'},{'.err ','error'},
  {'.crit ','error'},{'fatal','fatal'}
 }
@@ -35,6 +38,8 @@ local function collect()
   panel=read('/usr/share/x28-manager/version',32):match('^(%d+%.%d+%.%d+%-%d+)%s*$'),
   openwrt=read('/etc/openwrt_release',1024):match("DISTRIB_RELEASE='(%d+%.%d+%.%d+)'"),
   kernel=read('/proc/sys/kernel/osrelease',64):match('^(%d+%.%d+%.%d+)'),
+  uptime=tonumber(read('/proc/uptime',64):match('^(%d+)')),
+  available_kb=tonumber(read('/proc/meminfo',1024):match('MemAvailable:%s+(%d+) kB')),
   events={}
  }
  local function scan(text,previous)
@@ -54,7 +59,8 @@ local function collect()
       break
      end
     end
-    table.insert(events,1,{source=source,code=code,count=count})
+    local time=not previous and line:match('^%a%a%a %a%a%a +%d%d? (%d%d:%d%d:%d%d) %d%d%d%d ')
+    table.insert(events,1,{source=source,code=code,count=count,time=time or nil})
     events[9]=nil
    end
   end

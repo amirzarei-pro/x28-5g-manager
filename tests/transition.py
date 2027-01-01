@@ -4,7 +4,8 @@ s=Path('root/usr/libexec/x28-manager/transition').read_text()
 s=s.replace('/tmp/x28-wlan','$fixture/trial').replace('/var/lock/x28-vpn-applying','$fixture/applying').replace('/etc/config/','$fixture/config/')
 s=s.replace('sleep 150','sleep 2').replace('   sleep 2\n','   sleep 0\n')
 s=s[:s.index('reload_wlan()')]+'reload_wlan() { echo applied >> "$fixture/log"; }\n'+s[s.index('restore()'):]
-s=s.replace('/etc/init.d/dnsmasq restart',':').replace('/etc/init.d/passwall2 restart',':')
+for service in ('dnsmasq','passwall2','x28-tunnels'):
+    s=s.replace('/etc/init.d/'+service+' restart',':')
 assert '/etc/' not in s and 'ubus' not in s
 print("""set -eu
 umask 077

@@ -29,8 +29,8 @@ package.loaded.nixio={open=function(p,flags,mode) assert(mode=='600');return {
  writeall=function(_,v)files[p]=v;return #v end,
  lock=function()return not locked end,close=function()end} end,
  nanosleep=function(t)clock=clock+t;files['/proc/uptime']=clock..'.00 1' end}
-package.loaded.ubus={connect=function()return {
- call=function(_,iface,m)assert(iface=='network.interface.wan' and m=='status');return parse(cap('ifstatus')) end,
+package.loaded.ubus={connect=function()if noBus then return end;return {
+ call=function(_,iface,m)assert(iface=='network.interface.wan' and m=='status');if noWan then return nil,4 end;return parse(cap('ifstatus')) end,
  close=function()end} end}
 package.loaded.uci={cursor=function()
  local c=parse(encode(config))
@@ -95,6 +95,12 @@ assert rpc('signal')['cells'][0]['p']==-90.5
 assert rpc('signal')['cells'][1]['kind']=='nrcell'
 assert rpc('signal')['p']==-87
 assert rpc('status')['up']
+G.noBus=True
+assert rpc('status')==dict(error='unavailable',stage='ubus_connect')
+G.noBus=False
+G.noWan=True
+assert rpc('status')==dict(error='unavailable',stage='wan_status',ubus=4)
+G.noWan=False
 G.sampleCount=0;G.resources=(root/'resources.lua').read_text()
 assert 'resources' not in rpc('status',resources='no') and G.sampleCount==0
 G.files['/proc/stat']='cpu  20 1 4 130 7 8 19 11 14 8\ncpu0 20 1 4 130 7 8 19 11 14 8\n'

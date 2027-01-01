@@ -67,10 +67,10 @@ local function compatible()
 end
 local function status(includeScores)
  local bus=require('ubus').connect()
- if not bus then return err('unavailable') end
- local data=bus:call('network.interface.wan','status',{})
+ if not bus then return {error='unavailable',stage='ubus_connect'} end
+ local data,code=bus:call('network.interface.wan','status',{})
  bus:close()
- if not data then return err('unavailable') end
+ if not data then return {error='unavailable',stage='wan_status',ubus=type(code)=='number' and code or nil} end
  local dev=data.l3_device or ''
  local ip=data['ipv4-address'] or {}
  local up=data.up==true and (ip[1]~=nil or (data.data or {}).x28_passthrough_ip~=nil or (data['ipv6-address'] or {})[1]~=nil)
@@ -94,7 +94,7 @@ end
 local function signal()
  if tuned() then return err('busy') end
  local s=M.parse(capture('timeout 12 '..dir..'modem status'))
- if not s.rat and not s.registration then return err('unavailable') end
+ if not s.rat and not s.registration then return {error='unavailable',stage='radio_status'} end
  s.experimental=compatible()
  return s
 end

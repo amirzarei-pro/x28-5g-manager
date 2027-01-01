@@ -70,6 +70,8 @@ available = {'xray-core': '1.10.0-1', 'openvpn-openssl': '2.6.8-2'}
 mversion, staged_version = '1.19.35', '1.19.36'
 meta = {'tag_name': 'v'+staged_version, 'draft': False, 'prerelease': False,
         'assets': [dict(asset, name='mihomo-linux-arm64-v1.19.36.gz', size=22864950)]}
+trailer = '\nX28:200:0.123500:0.01:0.02:0.03:0.04:0\n'
+response = None
 
 
 def capture(cmd):
@@ -87,10 +89,15 @@ def capture(cmd):
     if cmd.startswith('timeout 5 '):
         version = staged_version if '.new' in cmd else mversion
         return 'Mihomo Meta v'+version+' linux arm64 with go1.26'
+    assert cmd.startswith('curl -q ') and '%{http_code}' in cmd and '"$?"' in cmd
+    if ' -o ' in cmd:
+        return '\nX28:000:1.000:0:0:0:0:6\n' if execute(cmd.split(' 2>')[0]) else trailer
+    if response is not None:
+        return response
     if 'api.github.com/repos/MetaCubeX/mihomo/releases/latest' in cmd:
-        return json.dumps(meta)
+        return json.dumps(meta)+trailer
     assert 'https://api.github.com/repos/amirzarei-pro/x28-5g-manager/releases/latest' in cmd
-    return json.dumps(release)
+    return json.dumps(release)+trailer
 
 
 def execute(cmd):
@@ -126,14 +133,30 @@ def call(method, **params):
     return reply
 
 
-assert call('update_check') == {'current': current, 'version': target, 'digest': digest}
+assert call('update_check') == {'current': current, 'version': target, 'digest': digest, 'http':200, 'net_ms':124}
+for status, code, stage in [(0,6,'dns'), (0,7,'connect'), (0,35,'tls'), (0,60,'cert'),
+                            (0,77,'ca_store'), (0,63,'limit'), (0,28,'timeout'),
+                            (403,22,'http'), (404,22,'http'), (429,22,'http'), (502,22,'http'),
+                            (301,0,'http'), (200,18,'partial'), (200,0,'json')]:
+    response = f'private@example.org\nX28:{status:03}:5.125:0.001:0.002:0:0:{code}\n'
+    expected = dict(error='download', stage=stage, http=status, curl=code, net_ms=5125)
+    if code==28:
+        expected['after']='tcp'
+    assert call('update_check')==expected
+for response,stage in [(trailer,'empty'),('a'*131073+trailer,'limit'),(':127\n','curl_missing'),
+                       ('{}'+trailer,'release'), ('<private>','curl_result')]:
+    result=call('update_check')
+    assert result['stage']==stage and 'private' not in str(result)
+response=None
 for key, value in [('draft', True), ('prerelease', True), ('tag_name', 'v0.11.0')]:
     old = release[key]
     release[key] = value
     assert 'version' not in call('update_check')
     release[key] = old
 release['assets'] = [dict(asset, digest=''), dict(asset, name='unrelated.ipk')]
-assert 'version' not in call('update_check')
+assert call('update_check')['stage']=='digest'
+release['assets'] = [1,dict(asset,name='wrong-arch.ipk')]
+assert call('update_check')['stage']=='asset'
 release['assets'] = [asset]
 assert call('install_engine', engine='xray;reboot')['error'] == 'input'
 assert call('install_update', version=target, digest='b'*64)['error'] == 'changed'
@@ -149,7 +172,8 @@ files['/tmp/x28-tunnels'] = None
 files['/etc/x28-manager.policy'] = '{"nr":"sa"}'
 assert not commands
 failure = 'curl '
-assert call('install_update', version=target, digest=digest)['error'] == 'download'
+failed=call('install_update', version=target, digest=digest)
+assert (failed['error'],failed['stage'],failed['operation'],failed['target'])==('download','dns','install_update','file')
 assert current == '0.9.0-1'
 failure = ''
 commands.clear()
@@ -159,7 +183,7 @@ assert len(commands) == 1 and commands[0].endswith('/v0.10.0/'+asset['name'])
 actual_hash = digest
 assert call('install_update', version=target, digest=digest)['ok']
 assert files['/etc/x28-manager.policy'] == '{"nr":"sa"}'
-assert call('update_check') == {'current': target}
+assert call('update_check') == {'current': target, 'http':200, 'net_ms':124}
 assert call('install_update', version=target, digest=digest)['error'] == 'changed'
 assert call('install_status', id='unrelated')['error'] == 'failed'
 failure = 'opkg update'

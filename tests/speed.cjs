@@ -1,4 +1,5 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
+const {openPreview}=require('./panel.cjs');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
  try{
@@ -7,7 +8,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    const errors=[];page.on('pageerror',e=>errors.push(String(e)));
    page.setDefaultTimeout(3500);
    const btn=name=>page.getByRole('button',{name,exact:true});
-   await page.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
+   await openPreview(page);
    await page.evaluate(()=>{
     window.calls=[];
     const declare=rpc.declare;

@@ -20,7 +20,11 @@ local engines={
   digest='8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925'}
 }
 local curl="curl -q -fs4 --proto '=https' --proto-redir '=https' --connect-timeout 4 "
-local function err(code)return {error=code} end
+local function err(code,stage,details)
+ local result=details or {}
+ result.error,result.stage=code,stage
+ return result
+end
 local function read(path)
  local f=io.open(path)
  if not f then return '' end
@@ -46,29 +50,68 @@ local function newer(version,current)
  end
  return false
 end
+-- Keep the exit status even when curl fails before writing a response. Only
+-- numeric fields from the final trailer cross RPC, never headers or stderr.
+local failures={[5]='dns',[6]='dns',[7]='connect',[18]='partial',[22]='http',[23]='write',
+ [28]='timeout',[35]='tls',[47]='redirect',[51]='cert',[52]='empty',[55]='send',
+ [56]='receive',[60]='cert',[63]='limit',[77]='ca_store',[127]='curl_missing'}
+local function transfer(args,limit)
+ local fmt=[[ -w '\nX28:%{http_code}:%{time_total}:%{time_namelookup}:%{time_connect}:%{time_appconnect}:%{time_starttransfer}' ]]
+ local data=capture(curl..fmt..args..[[ 2>/dev/null; printf ':%s\n' "$?"]],limit+192)
+ local pos,http,total,dns,tcp,tls,first,exit=data:match('()\nX28:(%d%d%d):([%d.]+):([%d.]+):([%d.]+):([%d.]+):([%d.]+):(%d+)\n$')
+ if #data>=limit+192 or pos and pos-1>limit then return nil,err('download','limit') end
+ if not pos then
+  return nil,err('download',data==':127\n' and 'curl_missing' or 'curl_result')
+ end
+ local info={http=tonumber(http),curl=tonumber(exit),net_ms=math.floor(tonumber(total)*1000+0.5)}
+ if info.curl~=0 then
+  if info.curl==28 then
+   -- Last completed milestone, not a guess at which hop caused the timeout.
+   info.after=tonumber(first)>0 and 'first_byte' or tonumber(tls)>0 and 'tls' or
+    tonumber(tcp)>0 and 'tcp' or tonumber(dns)>0 and 'dns' or 'start'
+  end
+  return nil,err('download',failures[info.curl] or 'curl',info)
+ end
+ if info.http~=200 then return nil,err('download','http',info) end
+ return data:sub(1,pos-1),info
+end
+local function latest(project,seconds,limit)
+ local data,info=transfer('--max-time '..seconds..' --max-filesize '..limit..
+  ' https://api.github.com/repos/'..project..'/releases/latest',limit)
+ if not data then return nil,info end
+ if #data==0 then return nil,err('download','empty',info) end
+ local ok,r=pcall(json.parse,data)
+ if not ok or type(r)~='table' then return nil,err('download','json',info) end
+ if r.draft~=false or r.prerelease~=false or type(r.tag_name)~='string' or
+    type(r.assets)~='table' then return nil,err('download','release',info) end
+ return r,info
+end
 local function check()
  local current=installed()
- if not current then return err('version') end
- local data=capture(curl..'--max-time 7 --max-filesize 131072 https://api.github.com/repos/'..repo..'/releases/latest',131073)
- local release=#data<=131072 and json.parse(data)
- if type(release)~='table' or release.draft~=false or release.prerelease~=false or
-    type(release.tag_name)~='string' or type(release.assets)~='table' then return err('download') end
+ if not current then return err('version','installed') end
+ local release,info=latest(repo,7,131072)
+ if not release then return info end
  local tag=release.tag_name:match('^v(%d+%.%d+%.%d+)$')
- local result={current=current}
+ if not tag or #tag>28 then return err('download','tag',info) end
+ local result={current=current,http=info.http,net_ms=info.net_ms}
+ local matched,verified=false,false
  for _,asset in ipairs(release.assets) do
-  local version=type(asset.name)=='string' and asset.name:match('^luci%-app%-x28%-manager_(%d+%.%d+%.%d+%-%d+)_aarch64_generic%.ipk$')
-  local digest=type(asset.digest)=='string' and asset.digest:match('^sha256:([0-9a-f]+)$')
-  if version and #version<=32 and version:match('^(.+)%-')==tag and asset.state=='uploaded' and
-     digest and #digest==64 and newer(version,result.version or current) then
-   result.version=version
-   result.digest=digest
+  local version=type(asset)=='table' and type(asset.name)=='string' and asset.name:match('^luci%-app%-x28%-manager_(%d+%.%d+%.%d+%-%d+)_aarch64_generic%.ipk$')
+  if version and #version<=32 and version:match('^(.+)%-')==tag and asset.state=='uploaded' then
+   matched=true
+   local digest=type(asset.digest)=='string' and asset.digest:match('^sha256:([0-9a-f]+)$')
+   if digest and #digest==64 then
+    verified=true
+    if newer(version,result.version or current) then result.version,result.digest=version,digest end
+   end
   end
  end
+ if not verified then return err('download',matched and 'digest' or 'asset',info) end
  return result
 end
 local function download(url,path,digest,limit)
- local cmd=curl..'-L --max-redirs 4 --max-time 180 --max-filesize '..limit..' -o '..path..' '..url
- if os.execute(cmd)~=0 then return err('download') end
+ local _,info=transfer('-L --max-redirs 4 --max-time 180 --max-filesize '..limit..' -o '..path..' '..url,0)
+ if info.error then info.target='file';return info end
  if capture('sha256sum '..path):match('^(%x+)')~=digest then return err('checksum') end
 end
 local function blocked(update)
@@ -134,23 +177,21 @@ local function feedVersions()
  return result
 end
 local function mihomoRelease()
- local limit=524288
- local data=capture(curl..'--max-time 15 --max-filesize '..limit..' https://api.github.com/repos/MetaCubeX/mihomo/releases/latest',limit+1)
- if #data>limit then return end
- local ok,r=pcall(json.parse,data)
- if not ok or type(r)~='table' or r.draft~=false or r.prerelease~=false or
-    type(r.assets)~='table' or type(r.tag_name)~='string' then return end
+ local r,info=latest('MetaCubeX/mihomo',15,524288)
+ if not r then return nil,info end
  local version=r.tag_name:match('^v(%d+%.%d+%.%d+)$')
- if not version or #version>32 then return end
+ if not version or #version>32 then return nil,err('download','tag',info) end
  local name='mihomo-linux-arm64-'..r.tag_name..'.gz'
  for _,a in ipairs(r.assets) do
   if type(a)=='table' and a.name==name and a.state=='uploaded' and type(a.digest)=='string' then
    local digest=a.digest:match('^sha256:([0-9a-f]+)$')
-   if not digest or #digest~=64 or type(a.size)~='number' or a.size<=0 or a.size>32*1024*1024 then return end
+   if not digest or #digest~=64 then return nil,err('download','digest',info) end
+   if type(a.size)~='number' or a.size<=0 or a.size>32*1024*1024 then return nil,err('download','limit',info) end
    return {version=version,digest=digest,size=a.size,
     url='https://github.com/MetaCubeX/mihomo/releases/download/'..r.tag_name..'/'..name}
   end
  end
+ return nil,err('download','asset',info)
 end
 local function checkEngines()
  local entries,needFeeds={},false
@@ -174,8 +215,8 @@ local function checkEngines()
  end
  local m=entries.mihomo
  if m and not m.error then
-  local release=mihomoRelease()
-  if not release then m.error='download'
+  local release,problem=mihomoRelease()
+  if not release then problem.current=m.current;entries.mihomo=problem
   elseif newer(release.version,m.current) then
    m.version,m.digest,m.size=release.version,release.digest,release.size
   end
@@ -185,13 +226,14 @@ end
 local function upgradeEngine(p,engine)
  local release
  if not engine.package then
-  release=mihomoRelease()
-  if not release then return err('download') end
+  local problem
+  release,problem=mihomoRelease()
+  if not release then return problem end
   if release.version~=p.version or release.digest~=p.digest then return err('changed') end
   local info=localEngine(engine)
   if info.current~=p.current or not newer(release.version,info.current) then return err('changed') end
   if not space('/tmp',release.size+1048576) or not space('/usr/libexec',64*1024*1024) then return err('storage') end
-  local problem=download(release.url,archive,release.digest,release.size)
+  problem=download(release.url,archive,release.digest,release.size)
   if problem then return problem end
   if os.execute('gzip -dc '..archive..' > '..staged)~=0 or not fs.chmod(staged,'755') then return err('storage') end
   if mihomoVersion(staged)~=p.version then return err('verify') end
@@ -291,6 +333,7 @@ local function start(p,engine)
   os.remove(staged)
  end
  if not ok then result=dofile('/usr/libexec/x28-manager/fault.lua')(result) end
+ if result.error then result.operation=arg[1];result.engine=engine and p.engine or nil end
  result.id=id
  save(result)
  guard:close()

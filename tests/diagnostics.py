@@ -17,6 +17,8 @@ g.files = lua.table_from({
     '/usr/share/x28-manager/version': '0.16.0-1\n',
     '/etc/openwrt_release': "DISTRIB_RELEASE='23.05.5'\nDISTRIB_DESCRIPTION='"+secret+"'",
     '/proc/sys/kernel/osrelease': '5.15.167-' + secret,
+    '/proc/uptime': '7200.98 8.90',
+    '/proc/meminfo': 'MemAvailable:  12345 kB\n'+secret,
     '/sys/fs/pstore/dmesg-ramoops-0': 'Panic#1 Part1\n' + secret,
 })
 lua.execute("""
@@ -36,8 +38,9 @@ print=function(t)result=t end
 """)
 g.logs = '\n'.join([
     'daemon.info netifd: ' + secret,
-    'daemon.err rpcd: timeout ' + secret,
-    'daemon.err rpcd: timeout ' + secret,
+    'Mon Jul  6 11:23:20 2026 daemon.err rpcd: timeout ' + secret,
+    'Mon Jul  6 11:23:30 2026 daemon.err rpcd: timeout ' + secret,
+    'daemon.err openvpn: certificate verify failed ' + secret,
     'kern.err kernel: out of memory: killed process 234 (xray) ' + secret,
     'daemon.err procd: Instance x28-tunnels in a crash loop ' + secret,
     'kern.err kernel: segfault in lua ' + secret,
@@ -45,11 +48,11 @@ g.logs = '\n'.join([
 lua.execute(script)
 report = dict(g.result)
 events = report.pop('events')
-assert report == dict(panel='0.16.0-1', openwrt='23.05.5', kernel='5.15.167', logread=True)
+assert report == dict(panel='0.16.0-1', openwrt='23.05.5', kernel='5.15.167', logread=True,uptime=7200,available_kb=12345)
 assert [dict(events[i]) for i in range(1,len(events)+1)] == [
     dict(source='pstore',code='panic',count=1), dict(source='kernel',code='segfault',count=1),
     dict(source='x28-tunnels',code='crash-loop',count=1), dict(source='xray',code='oom',count=1),
-    dict(source='rpcd',code='timeout',count=2)]
+    dict(source='openvpn',code='certificate',count=1),dict(source='rpcd',code='timeout',count=2,time='11:23:30')]
 g.logs = '\n'.join('daemon.err '+source+': failed '+secret for source in
                    ['uhttpd','x28-manager','rpcd','procd','xray','kernel','netifd','mihomo','openvpn'])
 lua.execute(script)
