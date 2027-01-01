@@ -13,41 +13,6 @@ return baseclass.extend({
    const ticks=b.total-a.total,idle=b.idle-a.idle;
    return ticks>0&&idle>=0&&idle<=ticks?100*(ticks-idle)/ticks:null;
   };
-  add(host,'style').textContent=`
-   .xm .xmres{font-variant-numeric:tabular-nums}
-   .xm .xmres .num{letter-spacing:0;white-space:nowrap;margin:0}
-   .xm .xmres .rtop{padding-bottom:15px;border-bottom:1px solid var(--line)}
-   .xm .xmres .rtop strong{font-size:18px}
-   .xm .xmres .rstate{font-size:12px;display:flex;gap:7px;align-items:center;color:var(--sub)}
-   .xm .xmres .rstate:before{content:'';height:7px;width:7px;border-radius:50%;background:#b4bdbb}
-   .xm .xmres .rstate.live:before{background:#168262}
-   .xm .xmres .rgrid{display:grid;grid-template-columns:1.05fr 1fr;gap:30px;margin:20px 0}
-   .xm .xmres .rgrid>div{min-width:0}
-   .xm .xmres .rhero{padding:17px 19px;border-radius:10px;color:var(--ink);background:var(--surface);display:flex;align-items:center;justify-content:space-between;gap:12px}
-   .xm .xmres .rhero .rmain{font:bold 32px/1.28 Arial;display:block;letter-spacing:-1px;margin-top:4px;color:var(--ok)}
-   .xm .xmres .rhero small{color:var(--sub);font-size:12px}
-   .xm .xmres .rhero .rfreq{font-size:17px;display:block;color:var(--ink);text-align:left}
-   .xm .xmres .rheat{display:grid;grid-template-columns:1.2fr 1fr 1fr;border-radius:10px;background:var(--warn);color:var(--caution);align-items:center;min-height:100px;padding:12px 0}
-   .xm .xmres .rheat>div{text-align:center}
-   .xm .xmres .rheat>div+div{border-right:1px solid var(--line)}
-   .xm .xmres .rheat .num{display:block;font-size:18px;margin-top:4px}
-   .xm .xmres .rheat>div:first-child .num{color:var(--caution);font-size:23px}
-   .xm .xmres .rrow{display:grid;grid-template-columns:64px minmax(48px,1fr) 58px 77px;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid var(--soft);font-size:13px}
-   .xm .xmres .rrow .num{text-align:left}.xm .xmres .rrow:last-child{border:0}
-   .xm .xmres .rcols{margin-top:5px;color:var(--sub);font-size:12px;}
-   .xm .xmres .rcols>span+span{text-align:left}
-   .xm .xmres .rtrack{display:block;overflow:hidden;background:var(--soft);height:8px;border-radius:3px;direction:ltr}
-   .xm .xmres .rtrack>i{display:block;background:var(--pond);height:100%;width:0;border-radius:3px}
-   .xm .xmres .rtrack.empty{opacity:.45}
-   .xm .xmres .rpool{margin-top:18px}
-   .xm .xmres .rpool .rtrack{height:10px;margin:7px 0 5px}
-   .xm .xmres .rpool:last-child .rtrack>i{background:#378f87}
-   .xm .xmres .rpool .muted{font-size:12px;display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}
-   .xm .xmres .rpool .muted .num{font-weight:normal}
-   .xm .xmres .rfoot{border-top:1px solid var(--line);padding-top:13px;font-size:12px}
-   @container(max-width:790px){.xm .xmres .rgrid{grid-template-columns:100%;gap:18px}}
-   @container(max-width:430px){.xm .xmres .rrow{grid-template-columns:49px minmax(36px,1fr) 47px 62px;gap:6px;font-size:12px}.xm .xmres .rheat{font-size:12px;min-height:86px}.xm .xmres .rheat .num{font-size:15px}.xm .xmres .rheat>div:first-child .num{font-size:18px}.xm .xmres .rhero{padding:14px}.xm .xmres .rhero .rmain{font-size:28px}.xm .xmres .rtop strong{font-size:16px}.xm .xmres .rpool .muted{font-size:11px}}
-  `;
   const section=add(host,'div','xmres'),head=add(section,'div','spread rtop');
   add(head,'strong','','منابع مودم');
   const state=add(head,'span','rstate');state.setAttribute('role','status');

@@ -40,7 +40,6 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 </div>
 
-![نمای روشن پنل، سیگنال و انتخاب باندها با داده‌های نمایشی](docs/images/radio.png)
 
 <div dir="rtl">
 
@@ -58,9 +57,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 | پیشرفته ← [دسترسی راه دور](docs/GUIDE-fa.md#remote) | افزونهٔ اختیاری با IPv4 ثابت عمومی سیم‌کارت، گواهی دستگاه، قفل موقت ورود، خروج خودکار و سوابق محدود |
 | VPN | ورود لینک، اشتراک و فایل، استثناهای مسیریابی، انتخاب مسیر برای هر دستگاه و شبکه، نمایش IP خروجی |
 
-[تصویر منبع اینترنت](docs/images/uplink.png) · [تصویر منابع مودم](docs/images/resources.png) · [تصویر VPN در تم تیره](docs/images/vpn-dark.png)
 
-همهٔ تصاویر و فایل HTML از پیش‌نمایش محلی با دادهٔ نمایشی گرفته شده‌اند. فایل HTML را روی کامپیوتر باز کنید و اطلاعات واقعی را در آن وارد نکنید.
 
 ## ساعت مودم پس از راه‌اندازی
 

@@ -58,20 +58,6 @@ return baseclass.extend({
   const dialog=add(root,'dialog','xm-install');
   dialog.setAttribute('aria-labelledby','xm-install-title');
   dialog.setAttribute('aria-describedby','xm-install-desc');
-  add(root,'style').textContent=`
-   .xm dialog.xm-install{position:fixed;inset:0;margin:auto;width:min(420px,92vw);max-height:90vh;padding:24px;
-    background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 60px #07162547;font:inherit;text-align:right}
-   .xm .xm-install::backdrop{background:#08192c99}
-   .xm .xm-install strong{font-size:19px;line-height:1.6}
-   .xm .xm-install .versions{margin:16px 0;padding:10px 14px;border-radius:var(--curve);background:var(--surface)}
-   .xm .xm-install .versions b{color:var(--pond)}
-   .xm .xm-install .rowx{margin-top:22px}
-   .xm .xm-install .primary{flex:1}
-   .xm .xm-install .install-progress{margin-top:12px;color:var(--pond)}
-   .xm .xm-install .install-progress:empty{display:none}
-   .xm .xm-install .install-progress.bad{color:var(--danger)}
-   .xm .xm-install #xm-install-desc{margin-top:10px}
-  `;
   const title=add(dialog,'strong');title.id='xm-install-title';
   const versions=add(dialog,'div','versions');
   const desc=add(dialog,'div','muted');desc.id='xm-install-desc';

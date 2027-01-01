@@ -254,29 +254,6 @@ async function open(root,{add,button}){
  const dialog=add(root,'dialog','xm-report');
  dialog.setAttribute('aria-labelledby','xm-report-title');
  dialog.onclose=()=>dialog.remove();
- add(dialog,'style').textContent=`
-  .xm .xm-report{position:fixed;inset:0;margin:auto;padding:22px;width:min(640px,94vw);max-height:92vh;overflow:auto;
-   background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;font:inherit;text-align:right}
-  .xm .xm-report::backdrop{background:#08192c99}
-  .xm .xm-report[open]{display:flex;flex-direction:column;max-height:92dvh}
-  .xm .xm-report>*{flex-shrink:0}
-  .xm .xm-report strong{font-size:18px}
-  .xm .xm-report .muted{margin:10px 0}
-  .xm .xm-report .result{margin-top:8px;padding:8px 12px;color:var(--caution);background:var(--warn);border-radius:var(--curve)}
-  .xm .xm-report .result.ok{color:var(--ok);background:var(--positive)}
-  .xm .xm-report pre{font:13px/1.6 monospace;direction:ltr;text-align:left;padding:12px;margin:12px 0;max-height:35vh;overflow:auto;
-   flex-shrink:1;min-height:110px;white-space:pre-wrap;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--curve);user-select:text}
-  .xm .xm-report .primary{flex:1 1 158px;white-space:nowrap}
-  @media(max-width:580px){
-   .xm .xm-report{padding:14px}
-   .xm .xm-report .muted{margin:6px 0}
-   .xm .xm-report .result{font-size:13px}
-   .xm .xm-report .rowx{gap:6px}
-   .xm .xm-report .rowx button{padding-inline:6px;font-size:13px}
-   .xm .xm-report .primary{flex-basis:100%}
-   .xm .xm-report .rowx button:not(.primary){flex:auto}
-  }
- `;
  const top=add(dialog,'div','spread');
  add(top,'strong','','گزارش خطا').id='xm-report-title';
  let tests,data,readFailure;

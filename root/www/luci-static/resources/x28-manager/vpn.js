@@ -54,21 +54,6 @@ const errors={
 return baseclass.extend({
  mount:function(host,{add,button,ask,canWrite,checkIP,installer}){
   let state=null,busy=false;
-  add(host,'style').textContent=`
-   .xm .vpgrid{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:24px}
-   .xm .vpgrid>div{min-width:0}
-   .xm .vpgrid strong{font-size:17px;line-height:1.6}.xm .vpgrid label{display:block;font-weight:600;margin:12px 0 6px}
-   .xm .vpgrid input,.xm .vpgrid select{width:100%;background:var(--paper)}
-   .xm .vpgrid input[dir=ltr]{text-align:left;font:14px monospace}
-   .xm .vpath{display:flex;align-items:center;gap:5px;padding:16px 12px;background:var(--surface);color:var(--ink);border-radius:var(--curve);margin:14px 0;font-size:13px}
-   .xm .vpath i{flex:1;min-width:4px;height:0;border-top:2px dotted var(--edge)}
-   .xm .vpath b{font:600 13px XM,Arial;border:1px solid var(--edge);padding:5px 9px;border-radius:15px;direction:ltr;background:var(--paper)}
-   .xm .vpath.live i{border-top:2px solid var(--ok)}
-   .xm .vactions{margin-top:16px}.xm .vactions a{display:inline-flex;align-items:center;color:var(--pond);font-size:13px;text-decoration:underline}
-   .xm .vresult{margin:12px 0 0;font-weight:600;color:var(--pond)}.xm .vresult:empty{display:none}
-   .xm .vresult.bad{color:var(--danger)}.xm .vpgrid button.vstop{border-color:#b6512a;color:var(--danger)}
-   @container(max-width:740px){.xm .vpgrid{display:block}}
-  `;
   const grid=add(host,'div','vpgrid'),route=add(grid,'div'),box=add(grid,'div');
   const head=add(route,'div','spread'),title=add(head,'strong','','در حال بررسی…');
   const renew=button(head,'بررسی وضعیت',()=>{checkIP();refresh();});
@@ -84,7 +69,12 @@ return baseclass.extend({
   }
   const bar=add(route,'div','xbar');
   const volume=add(bar,'strong');
-  const finder=add(bar,'input');finder.type='search';finder.placeholder='جست‌وجوی نام یا پروتکل';finder.setAttribute('aria-label',finder.placeholder);
+  const search=add(bar,'label','xsearch');
+  const searchIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  searchIcon.setAttribute('viewBox','0 0 24 24');searchIcon.setAttribute('class','icon');searchIcon.setAttribute('aria-hidden','true');
+  searchIcon.innerHTML='<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4.2-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  search.appendChild(searchIcon);
+  const finder=add(search,'input');finder.type='search';finder.placeholder='جست‌وجوی نام یا پروتکل';finder.setAttribute('aria-label',finder.placeholder);
   const select=field(route,'سرور شبکه','select','xm-vserver');
   const actions=add(route,'div','rowx vactions');
   const start=button(actions,'روشن کردن VPN',()=>apply('on'),'primary');
@@ -117,7 +107,7 @@ return baseclass.extend({
    const q=finder.value.trim().toLowerCase();
    const items=q?list.filter(n=>(n.name+' '+label(n.protocol)).toLowerCase().includes(q)):list;
    volume.textContent=q?items.length+' از '+list.length+' سرور':list.length+' سرور ذخیره‌شده';
-   finder.hidden=list.length<6;
+   search.hidden=list.length<6;
    select.textContent='';
    if(!items.length)option(select,'',q?'سروری پیدا نشد':'هنوز سروری ذخیره نشده');
    for(const n of items)option(select,n.id,n.name+' · '+label(n.protocol)).dir='auto';
@@ -125,34 +115,6 @@ return baseclass.extend({
    routeInfo();
   }
   finder.oninput=()=>{servers(state.nodes,select.value||state.selected);controls();};
-  add(box,'style').textContent=`
-   .xm .xkind{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:4px;background:var(--soft);border-radius:var(--curve);padding:4px;margin:12px 0}
-   .xm .xkind button{border:0;padding:5px 3px;background:transparent;font-size:13px;white-space:nowrap}
-   .xm .xkind button.on{background:var(--brand);color:white}
-   .xm .xsubrow{border-top:1px solid var(--line);padding:12px 0 2px;margin-top:10px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-   .xm .xsubrow>div{flex:1;min-width:100px;overflow-wrap:anywhere}
-   .xm .xsubrow b{display:block}.xm .xsubrow button{font-size:12px;padding:4px 9px}
-   .xm .xsubrow .xremove{color:var(--danger);border-color:#d5b9ac}
-  `;
-  add(host,'style').textContent=`
-   .xm .vpgrid>div+div{padding:18px 20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-   .xm .xformat,.xm .xchoice b{font:600 12px Arial;color:var(--pond);direction:ltr}
-   .xm .xbar,.xm .xchoice{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 4px}
-   .xm .xbar{border-top:1px solid var(--line);padding-top:14px;justify-content:space-between}
-   .xm .xbar strong{font-size:14px}.xm .xbar input{width:56%;font-size:13px}
-   .xm .xchoice{margin-top:8px}.xm .xchoice b{background:var(--tint);border-radius:4px;padding:5px 9px}
-   .xm .xlive{margin-inline-start:auto;font-size:12px;color:var(--pond)}
-   .xm .vpgrid .vpath.live b{background:#b8f3ca;color:#143f35}
-   .xm .vpgrid .vpath.problem b{background:#ffbf80;color:#582400}
-   .xm .vpgrid .xdrop{position:relative;cursor:pointer;border:1px dashed var(--edge);background:var(--paper);border-radius:8px;padding:20px 10px;text-align:center;color:var(--pond);overflow-wrap:anywhere}
-   .xm .xdrop:focus-within{outline:2px solid var(--pond)}
-   .xm .vpgrid .xdrop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-   .xm .vpgrid .xnote{font-size:12px;margin-top:10px}
-   .xm .vactions button.primary,.xm .vpgrid .vactions button.on{padding-inline:22px}
-   @container(max-width:740px){.xm .vpgrid>div+div{padding:16px 12px;margin-top:16px}}
-   @container(min-width:741px) and (max-width:860px){.xm .vpgrid .xkind{grid-template-columns:1fr 1fr}}
-   @container(max-width:450px){.xm .vpgrid .xkind{grid-template-columns:1fr 1fr}.xm .vpgrid .vpath{padding:14px 7px;font-size:12px}.xm .xbar input{width:100%}}
-  `;
   let subscription=false,mode='link',picked=null;
   const kinds=add(box,'div','xkind');
   const single=button(kinds,'کانفیگ تکی',()=>switchMode('link'),'on');
@@ -263,21 +225,6 @@ return baseclass.extend({
    {id:'openconnect',name:'OpenConnect',key:'openconnect',usage:'حساب Cisco AnyConnect'},
    {id:'mihomo',name:'Mihomo',key:'tuic',usage:'TUIC و AmneziaWG'}
   ];
-  add(cores,'style').textContent=`
-   .xm .core-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin-top:12px}
-   .xm .core-list>div{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
-   .xm .core-list b{font:600 15px Arial}
-   .xm .core-list .installed{color:var(--ok);font-size:13px}
-   .xm .core-list .spread{min-height:44px}
-   .xm .core-list button,.xm .xchoice button{color:var(--pond);font-size:13px}
-   .xm .core-tools{margin-top:12px}
-   .xm .core-tools .muted{flex:1 1 190px}
-   .xm .core-tools button,.xm .core-list button.core-update{background:var(--tint);border-color:var(--tint);color:var(--pond);font-weight:700}
-   .xm .core-list .core-version{margin-top:8px;font-size:13px;overflow-wrap:anywhere}
-   .xm .core-list .core-update{margin-top:10px;width:100%}
-   .xm .core-list button.core-remove{color:var(--danger);margin-top:10px;width:100%}
-   .xm .core-list .bad,.xm .core-tools .bad{color:var(--danger)}
-  `;
   async function checkCoreUpdates(){
    if(checkingCores||busy)return;
    checkingCores=true;
@@ -375,20 +322,6 @@ return baseclass.extend({
   const summary=add(panel,'summary');
   add(summary,'strong','','مسیریابی پیشرفته');
   const badge=add(summary,'span','muted');
-  add(panel,'style').textContent=`
-   .xm :is(.xpolicy,.xcores){display:block;border-top:1px solid var(--line);margin-top:22px;padding-top:14px}
-   .xm :is(.xpolicy,.xcores) summary{font-size:16px;cursor:pointer;color:var(--pond);padding:5px 0}
-   .xm :is(.xpolicy,.xcores) summary span{margin-right:14px;display:inline-block}
-   .xm .xpolicy .xir{display:flex;flex-wrap:wrap;gap:12px 24px;margin:15px 0 18px}
-   .xm .xir label{display:flex;align-items:center;gap:8px;cursor:pointer}
-   .xm .xir input{accent-color:var(--pond);width:17px;height:17px;min-height:0;padding:0;cursor:pointer}
-   .xm .xsets{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-   .xm .xsets>label{min-width:0;text-align:right;font-weight:700;display:block}
-   .xm .xsets textarea{display:block;text-align:left;width:100%;max-width:100%;height:112px;resize:vertical;padding:9px 12px;font:14px/1.6 monospace;border:1px solid var(--edge);border-top:3px solid #197760;border-radius:5px;background:var(--paper);margin:7px 0;color:var(--ink);box-sizing:border-box}
-   .xm .xsets label+label textarea{border-top-color:#e67242}
-   .xm .xpolicy .vresult{overflow-wrap:anywhere}
-   @container(max-width:650px){.xm .xsets{grid-template-columns:1fr;gap:12px}.xm :is(.xpolicy,.xcores) summary span{font-size:12px}}
-  `;
   const toggles=add(panel,'div','xir');
   function toggle(text){
    const label=add(toggles,'label'),o=add(label,'input');o.type='checkbox';
@@ -412,24 +345,6 @@ return baseclass.extend({
   const caption=add(extra,'summary');
   add(caption,'strong','','دستگاه‌ها و وای‌فای');
   const counter=add(caption,'span','muted');
-  add(extra,'style').textContent=`
-   .xm .extras select{background:var(--paper);width:100%;max-width:100%;min-width:0;padding:6px 9px}
-   .xm .xnettitle{display:flex;align-items:center;gap:9px;margin-top:19px;font-size:15px}
-   .xm .xnettitle span{background:var(--tint);color:var(--pond);padding:0 9px;font:600 12px/22px Arial;border-radius:10px}
-   .xm .xnets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px;margin:10px 0}
-   .xm .xnet{min-width:0;border:1px solid var(--line);padding:13px;background:var(--panel);border-radius:9px}
-   .xm .xnet .xnetwork{display:flex;align-items:center;gap:8px;margin-bottom:11px}
-   .xm .xnetwork b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;text-align:right}
-   .xm .xnetwork small{color:var(--pond);font:600 12px Arial;direction:ltr;white-space:nowrap}
-   .xm .xnet select{font-size:13px}.xm .xnet.modified{border-color:var(--pond)}
-   .xm .xnetwarn{background:var(--warn);padding:10px 13px;color:var(--caution);border-radius:6px;font-size:13px;margin-top:10px}
-   .xm .xclients{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}
-   .xm .xclient{display:grid;grid-template-columns:minmax(0,1fr) 45%;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-   .xm .xclient b,.xm .xclient small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}
-   .xm .xclient small{font:12px monospace;color:var(--sub)}.xm .xclient select{font-size:13px}
-   .xm .xtrial{background:var(--warn);border-right:4px solid #df662f;padding:14px;margin:0 0 14px}
-   @container(max-width:780px){.xm .xclients{display:block}}
-  `;
   const trial=add(host,'div','xtrial');host.insertBefore(trial,grid);trial.hidden=true;
   add(trial,'strong','','تغییر آزمایشی وای‌فای');
   add(trial,'div','','پس از اتصال مجدد، اینترنت و دسترسی به پنل را بررسی و تا ۱۵۰ ثانیه تغییر را تأیید کنید. بعد از پایان مهلت، پنل برای بازگرداندن تنظیمات قبلی تلاش می‌کند.');

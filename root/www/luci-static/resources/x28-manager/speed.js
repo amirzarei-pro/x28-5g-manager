@@ -72,26 +72,6 @@ async function browserProbe(kind,size,controller,progress,server){
 
 return baseclass.extend({
  mount:function(host,{add,button,writable,snapshot,refresh,sync}){
-  add(host,'style').textContent=`
-   .xm .xs-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:var(--pad)}
-   .xm .xs-grid>aside{padding:16px;background:var(--panel);border-radius:var(--curve);align-self:start}
-   .xm .xs-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 8px}
-   .xm .xs-controls label{min-width:0;color:var(--sub);font:inherit;margin:0}
-   .xm .xs-controls :is(select,input){display:block;width:100%;margin-top:4px}
-   .xm .xs-readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--surface);padding:12px 4px;border-radius:var(--curve);margin:14px 0;text-align:center}
-   .xm .xs-readout b{display:block;font-size:clamp(18px,2.4cqi,26px);color:var(--pond);line-height:1.4}
-   .xm .xs-readout>div+div{border-inline-start:1px solid var(--line)}
-   .xm .xs-sample{border-block:1px solid var(--line);margin:12px 0;padding:12px 0}
-   .xm .xs-note{min-height:24px;margin-top:8px;color:var(--ok)}
-   .xm .xs-note.bad,.xm #xs-cost.bad{color:var(--danger)}
-   .xm .xs-result{padding:8px 0;border-top:1px solid var(--line)}
-   .xm .xm-auto{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
-   .xm .xm-auto summary{cursor:pointer;color:var(--caution);padding:8px 0}
-   .xm .xm-auto .notice,.xm .xm-auto .rowx{margin:12px 0}
-   @container(max-width:820px){.xm .xs-grid{grid-template-columns:minmax(0,1fr)}}
-   @container(max-width:400px){.xm .xs-controls{grid-template-columns:minmax(0,1fr)}}
-   @container(max-width:480px){.xm .xs-controls select{padding-inline:6px}}
-  `;
   const grid=add(host,'div','xs-grid'),main=add(grid,'div'),side=add(grid,'aside');
   const title=add(main,'div','spread');
   add(title,'div','labelx','تست سرعت دستی');

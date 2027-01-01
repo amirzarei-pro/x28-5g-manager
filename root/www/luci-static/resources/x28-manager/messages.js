@@ -37,26 +37,6 @@ function decode(raw){
 return baseclass.extend({
  mount:function(host,helpers){
   const {add,button,ask,canWrite}=helpers;
-  add(host,'style').textContent=`
-  .xm .mail{display:grid;grid-template-columns:minmax(200px,30%) minmax(0,1fr);border:1px solid var(--line);margin-top:16px;border-radius:6px;overflow:hidden}
-  .xm .threads{border-left:1px solid var(--line);background:var(--panel);max-height:475px;overflow:auto}
-  .xm .threads button{display:block;width:100%;text-align:right;border:0;border-bottom:1px solid var(--line);padding:13px 15px;border-radius:0}
-  .xm .threads .picked{background:var(--tint);box-shadow:inset -4px 0 var(--pond)!important}
-  .xm .threads small,.xm .bubble small{font-size:11px;color:var(--sub)}.xm .tease{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub);font-size:13px}
-  .xm .letter{min-width:0;padding:15px;display:flex;flex-direction:column;gap:10px}
-  .xm .letter input{flex:1;min-width:135px;direction:ltr;text-align:left}
-  .xm .letter textarea{font:14px/1.8 XM,Tahoma,sans-serif;border:1px solid var(--edge);width:100%;min-height:76px;resize:vertical;color:var(--ink);padding:10px;background:var(--paper);box-shadow:none;margin:0;border-radius:5px}
-  .xm .stream{height:239px;overflow:auto;padding:10px;background:var(--panel);border-radius:5px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-  .xm .bubble{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);max-width:89%;padding:9px 14px;border-radius:11px 2px 11px 11px}
-  .xm .bubble.out{background:var(--positive);align-self:flex-end;border-radius:2px 11px 11px 11px}.xm .bubble.failed{background:var(--negative)}
-  .xm .bubble small{display:block;margin-top:4px}.xm .mailEmpty{padding:25px;text-align:center;color:var(--sub);margin:auto}
-  .xm .replyBox{margin-top:16px;background:var(--surface);color:var(--ink);padding:22px;border-radius:6px}
-  .xm .replyBox input{color:var(--ink);font:bold 20px monospace;letter-spacing:2px;min-width:120px;flex:1;direction:ltr;text-align:left}
-  .xm .replyBox .answer{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ok);margin:14px 0 0;font-size:16px}
-  .xm .mailNote{padding:8px 0;color:var(--pond);font-size:13px}.xm .mailNote.problem{color:var(--danger)}
-  .xm .codeWrap{max-width:610px;margin:22px auto}.xm .codeWrap .muted{margin-top:14px}
-  @container(max-width:690px){.xm .mail{grid-template-columns:minmax(0,1fr)}.xm .threads{max-height:158px;border:0;border-bottom:1px solid var(--line)}.xm .threads button{padding:7px 13px}.xm .letter,.xm .replyBox{padding:11px}.xm .stream{height:210px}.xm .mailtools button{padding:6px 10px;font-size:13px}}
-  `;
   let active=true,section='sms',fetching=false,sending=false,executing=false,selection='',groups=new Map(),limit=30,replyToken='',lastRead=0;
   const top=add(host,'div','spread'),nav=add(top,'div','rowx mailtools');
   const tabSMS=button(nav,'پیامک‌ها',()=>switchTo('sms'),'on');

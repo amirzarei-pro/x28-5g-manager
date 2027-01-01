@@ -22,27 +22,6 @@ function download(name,data){
 return baseclass.extend({
  mount(host,{add,button,ask,installer,writable}){
   host.classList.add('xm-remote');
-  add(host,'style').textContent=`
-   .xm .xm-remote .xr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:16px 0}
-   .xm .xm-remote .xr-box{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);min-width:0}
-   .xm .xm-remote h3{font:750 16px/1.7 XM,Tahoma,sans-serif;color:var(--ink);margin:0}
-   .xm .xm-remote .xr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
-   .xm .xm-remote label{display:block;margin:0;color:var(--ink);font-size:13px}
-   .xm .xm-remote input:not([type=checkbox]){display:block;width:100%;margin-top:5px}
-   .xm .xm-remote label.xr-check{display:flex;align-items:center;gap:8px;cursor:pointer;margin:10px 0;font-size:14px}
-   .xm .xm-remote input[type=checkbox]{width:18px;height:18px;min-width:18px;accent-color:var(--brand)}
-   .xm .xm-remote .xr-note{padding:12px 14px;margin:12px 0;background:var(--surface);color:var(--pond);border-radius:8px}
-   .xm .xm-remote .xr-alert{color:var(--danger);background:var(--negative)}
-   .xm .xm-remote .xr-on{background:var(--positive);color:var(--ok)}
-   .xm .xm-remote .xr-state{padding:4px 12px;border-radius:8px;font-weight:700}
-   .xm .xm-remote code{color:var(--ink);background:var(--panel);user-select:all;direction:ltr;display:inline-block}
-   .xm .xm-remote .xr-log{padding:8px 0;border-top:1px solid var(--line);font-size:13px}
-   .xm .xm-remote .xr-log b{color:var(--danger)}.xm .xm-remote .xr-log b.ok{color:var(--ok)}
-   .xm .xm-remote .xr-toolbar{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
-   .xm .xm-remote button.xr-remove{color:var(--danger)}
-   @container (max-width:840px){.xm .xm-remote .xr-grid{grid-template-columns:1fr;gap:12px}}
-   @container (max-width:480px){.xm .xm-remote .xr-fields{grid-template-columns:1fr}.xm .xm-remote .xr-box{padding:12px}}
-  `;
   const bar=add(host,'div','spread'),title=add(bar,'div','rowx');
   add(title,'h3','','دسترسی راه دور');
   const badge=add(title,'span','xr-state','خاموش');

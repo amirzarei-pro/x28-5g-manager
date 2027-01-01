@@ -18,33 +18,6 @@ const list=a=>Array.isArray(a)?a:[];
 return baseclass.extend({
  mount(host,{add,button,ask,cell,radio,applyRadio,show,canWrite,changed}){
   let state,locked=false,timer,selected,mode,order=[],chosen='',version=0;
-  add(host,'style').textContent=`
-   .xm .upl{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:26px;align-items:start}
-   .xm .upl>div{min-width:0}.xm .upl h3{color:inherit;font:800 17px/1.6 XM,Tahoma;margin:0}
-   .xm .uplan{border-inline-start:1px solid var(--line);padding-inline-start:24px}
-   .xm .uchoose{margin:17px 0 10px}.xm .uchoose button,.xm .umodes button{display:flex;align-items:center;gap:10px}
-   .xm .uchoose button{border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:right;padding:15px 10px;flex-wrap:wrap}
-   .xm .uchoose button b{flex:1;white-space:nowrap}.xm .uchoose small{font-size:12px;color:var(--sub)}
-   .xm .uchoose i{border:1px solid var(--edge);border-radius:50%;width:15px;height:15px;background:var(--paper)}
-   .xm .uchoose [aria-pressed=true]{background:var(--tint);box-shadow:inset -3px 0 var(--pond)!important}
-   .xm .uchoose [aria-pressed=true] i{border:5px solid var(--pond)}
-   .xm .umodes{display:flex;background:var(--soft);border-radius:7px;padding:3px;gap:4px}
-   .xm .umodes button{background:transparent;border:0;padding:3px 14px;transition:none!important}.xm .umodes [aria-pressed=true]{background:var(--brand);color:white}
-   .xm .ufield{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:9px;margin:12px 0}
-   .xm .upl select,.xm .upl input{min-width:0;width:100%}
-   .xm .uinfo{background:var(--surface);color:var(--ink);padding:12px 18px;border-radius:7px;margin:0 0 20px;gap:9px}
-   .xm .uinfo span{color:var(--ok)}.xm .uinfo button{background:transparent;color:var(--pond);border-color:var(--edge);font-size:12px;}
-   .xm .upl .uline{border-top:1px solid var(--line);padding-top:18px;margin-top:20px}
-   .xm .ures{max-height:215px;overflow:auto;margin:10px 0}.xm .ures button{border:0;border-bottom:1px solid var(--line);border-radius:0;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;width:100%;padding:9px 4px}
-   .xm .ures b,.xm .uform b{overflow-wrap:anywhere}.xm .ures small{font-size:12px;color:var(--sub)}
-   .xm .uform{background:var(--panel);padding:14px;border-radius:6px;margin:10px 0}
-   .xm .upl .rowx{margin-top:12px}.xm .upl .muted{margin:8px 0}.xm .uwarn{color:var(--danger);margin:12px 0}
-   .xm .uprompt{background:var(--warn);border-inline-start:4px solid #ce5817;margin-bottom:15px;padding:14px}
-   .xm .uprompt div{margin:8px 0}.xm .ustatus{color:var(--ok);margin-bottom:14px;overflow-wrap:anywhere}
-   .xm .ustatus.bad{color:var(--danger)}.xm .upscan{max-width:130px!important}
-   @container(max-width:850px){.xm .upl{grid-template-columns:minmax(0,1fr);gap:20px}.xm .uplan{border:0;border-top:1px solid var(--line);padding:18px 0 0}}
-   @container(max-width:430px){.xm .ufield{grid-template-columns:minmax(0,1fr);gap:4px}.xm .uchoose button small{flex-basis:100%;padding-inline-start:25px}}
-  `;
   const info=add(host,'div','uinfo spread'),live=add(info,'b','','در حال بررسی منبع اینترنت…'),status=add(info,'span');
   live.setAttribute('role','status');
   button(info,'بررسی وضعیت',()=>refresh(false));

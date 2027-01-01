@@ -27,32 +27,6 @@ function size(value){
 return baseclass.extend({
  mount(host,{add,button,ask,writable}){
   host.classList.add('xm-usb');
-  add(host,'style').textContent=`
-   .xm .xu-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
-   .xm .xu-panel{padding:18px;border:1px solid var(--line);border-radius:10px;min-width:0}
-   .xm .xu-panel h3{font:750 16px/1.75 XM,Tahoma,sans-serif;color:var(--ink);margin:0}
-   .xm .xu-panel p,.xm .xu-panel ol{font-size:14px;line-height:1.9;color:var(--sub);margin:12px 0}
-   .xm .xu-panel ol{padding:0 20px 0 0}.xm .xu-panel li{margin-bottom:6px}
-   .xm .xu-panel a{color:var(--pond);text-decoration:underline;text-underline-offset:3px}
-   .xm .xu-state{background:var(--soft);color:var(--sub);padding:3px 10px;border-radius:7px;font-weight:700;font-size:13px}
-   .xm .xu-state.live{background:var(--positive);color:var(--ok)}
-   .xm .xu-state.wait{background:var(--warn);color:var(--caution)}
-   .xm .xu-stats{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:8px;padding:14px 0;margin:14px 0}
-   .xm .xu-stats>div{padding:0 16px}.xm .xu-stats>div+div{border-inline-start:1px solid var(--line)}
-   .xm .xu-stats b{font-size:20px;line-height:1.7;color:var(--ink)}
-   .xm .xu-stats .muted{display:block}
-   .xm .xu-guide{background:var(--panel)}
-   .xm .xu-tip{border-inline-start:3px solid var(--pond);padding:9px 12px;background:var(--surface);color:var(--ink);border-radius:6px;margin-top:18px;font-size:13px;line-height:1.85}
-   .xm .xu-guide .rowx{margin-top:14px;gap:6px}
-   .xm .xu-guide button{flex:1;font-family:Arial,sans-serif}
-   .xm .xu-guide .muted{padding-top:12px;border-top:1px solid var(--line)}
-   .xm .xu-timer{background:var(--warn);color:var(--caution);border-radius:7px;padding:9px 12px;margin:12px 0}
-   .xm .xm-usb .notice{margin-top:12px}
-   .xm .xu-actions{gap:8px;margin-top:16px}
-   .xm .xu-actions .xu-stop{color:var(--danger)}
-   @container(max-width:800px){.xm .xu-grid{grid-template-columns:1fr}}
-   @container(max-width:440px){.xm .xu-panel{padding:12px}.xm .xu-actions button{flex:auto}.xm .xu-stats>div{padding:0 10px}.xm .xu-stats b{font-size:17px}}
-  `;
   const grid=add(host,'div','xu-grid'),panel=add(grid,'div','xu-panel');
   const head=add(panel,'div','spread');
   add(head,'h3','','خروجی اینترنت USB-C (آزمایشی)');
