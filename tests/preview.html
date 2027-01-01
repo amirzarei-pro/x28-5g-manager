@@ -36,8 +36,33 @@ const demoCores={
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
 let usbReads=0,usbActions=[],usbDemo={active:false},usbEnd=0;
+let homeReads=0,homeActions=[],homeDemo={enabled:false,clock:'2027-01-02 21:17'};
+const homeDevices=[
+ {name:'Laptop',mac:'02:11:22:33:44:55',ip:'192.0.2.25',ap:'rai0',signal:-47},
+ {name:'Phone',mac:'02:11:22:33:44:56',ip:'192.0.2.35',ap:'ra0',signal:-61},
+ {name:'TV',mac:'02:11:22:33:44:57',ip:'192.0.2.37',seen:true}
+];
 let ipChecks=0,remoteReads=0,remoteDemo={installed:true,active:false,address:'203.0.113.27',events:[]};
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
+ if(method==='devices_status'){homeReads++;return {rows:structuredClone(homeDevices),sleep:homeDemo.active};}
+ if(method==='devices'){
+  const row=homeDevices.find(d=>d.mac===token);
+  if(!row)return {error:'changed'};
+  homeActions.push(arg);
+  if(arg==='kick'){delete row.ap;delete row.signal;}else row.paused=arg==='pause';
+  return {ok:true};
+ }
+ if(method==='hours_status'){homeReads++;return structuredClone(homeDemo);}
+ if(method==='hours'){
+  const p=JSON.parse(arg);
+  homeActions.push(p.action);
+  if(p.action==='save'){
+   const delta=Array.from({length:7},(_,i)=>i).find(i=>p.days.includes((i+6)%7));
+   homeDemo={enabled:true,cron:true,settings:p,clock:homeDemo.clock,date:'2027-01-0'+(2+delta),day:(6+delta)%7};
+  }else if(p.action==='disable')homeDemo={enabled:false,clock:homeDemo.clock};
+  else{homeDemo.skipped=p.action==='skip';delete homeDemo.active;}
+  return {ok:true};
+ }
  if(method==='usb'||method==='usb_status'){
   if(usbDemo.trial&&Date.now()>=usbEnd)usbDemo={active:false};
   if(method==='usb_status')usbReads++;
@@ -194,7 +219,11 @@ const packages=(function(){
 /*PACKAGES*/
 })();
 L.url=()=>'#';
-L.require=async(name)=>name==='x28-manager.usb'?(function(){
+L.require=async(name)=>name==='x28-manager.devices'?(function(){
+/*DEVICES*/
+})():name==='x28-manager.hours'?(function(){
+/*HOURS*/
+})():name==='x28-manager.usb'?(function(){
 /*USB*/
 })():name==='x28-manager.remote'?(function(){
 /*REMOTE*/

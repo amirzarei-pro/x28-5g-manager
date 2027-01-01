@@ -44,6 +44,10 @@ assert rpc['remove_engine']=={'engine':''} and rpc['remove_remote']=={}
 usbacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-usb']
 assert usbacl['read']['ubus']['x28.manager']==['usb_status'] and usbacl['write']['ubus']['x28.manager']==['usb']
 assert rpc['usb']=={'action':'','id':''} and rpc['usb_status']=={}
-assert set(rpc)-{'usb','usb_status','remove_engine','remove_remote','remote','install_remote','ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
+home=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-home']
+assert home['read']['ubus']['x28.manager']==['devices_status','hours_status']
+assert home['write']['ubus']['x28.manager']==['devices','hours']
+assert rpc['devices']=={'action':'','mac':''} and rpc['hours']=={'payload':''}
+assert set(rpc)-{'devices_status','devices','hours_status','hours','usb','usb_status','remove_engine','remove_remote','remote','install_remote','ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
 assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status','update_check','install_status','diagnostics'}
 print('IPK packaging, file contents, executable modes, JSON, shell, RPC ACLs, AArch64 ELF passed')

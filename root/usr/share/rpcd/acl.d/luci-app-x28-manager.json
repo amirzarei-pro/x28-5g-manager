@@ -9,6 +9,11 @@
   "read": {"ubus": {"x28.manager": ["usb_status"]}},
   "write": {"ubus": {"x28.manager": ["usb"]}}
  },
+ "luci-app-x28-home": {
+  "description": "Manage LAN devices and the X28 weekly sleep schedule",
+  "read": {"ubus": {"x28.manager": ["devices_status","hours_status"]}},
+  "write": {"ubus": {"x28.manager": ["devices","hours"]}}
+ },
  "luci-app-x28-remote": {
   "description": "Manage X28 remote credentials and the optional cellular listener",
   "write": {"ubus": {"x28.manager": ["remote"]}}

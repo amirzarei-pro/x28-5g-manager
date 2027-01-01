@@ -1,7 +1,8 @@
 #!/bin/sh
 case "$1" in
- list) echo '{"usb_status":{},"usb":{"action":"","id":""},"remote":{"payload":""},"install_remote":{},"remove_engine":{"engine":""},"remove_remote":{},"diagnostics":{},"update_check":{},"install_status":{"id":""},"install_update":{"version":"","digest":""},"install_engine":{"engine":""},"engine_check":{},"update_engine":{"engine":"","current":"","version":"","package":"","digest":""},"speed":{"kind":"","mb":"","source":"","server":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
+ list) echo '{"devices_status":{},"devices":{"action":"","mac":""},"hours_status":{},"hours":{"payload":""},"usb_status":{},"usb":{"action":"","id":""},"remote":{"payload":""},"install_remote":{},"remove_engine":{"engine":""},"remove_remote":{},"diagnostics":{},"update_check":{},"install_status":{"id":""},"install_update":{"version":"","digest":""},"install_engine":{"engine":""},"engine_check":{},"update_engine":{"engine":"","current":"","version":"","package":"","digest":""},"speed":{"kind":"","mb":"","source":"","server":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
  call) case "$2" in
+  devices_status|devices|hours_status|hours) exec /usr/libexec/x28-manager/home "$2" ;;
   usb|usb_status) exec /usr/libexec/x28-manager/usb "$2" ;;
   remote)
    if [ -x /usr/libexec/x28-manager/remote ]; then
