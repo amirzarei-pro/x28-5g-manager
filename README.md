@@ -6,7 +6,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 پنل فارسی مدیریت مودم ZLT X28 در محیط LuCI. وضعیت سیگنال، منبع اینترنت، مصرف منابع و مسیر VPN دستگاه‌ها را در یک صفحه ببینید. پنل دو تم روشن و تیره دارد و انتخاب شما را در همان مرورگر نگه می‌دارد.
 
-**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.23.0/luci-app-x28-manager_0.23.0-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.23.0/x28-manager-v0.23.0-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
+**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.24.0/luci-app-x28-manager_0.24.0-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.24.0/x28-manager-v0.24.0-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
 
 از نسخهٔ `0.15.0-1`، مودم هنگام باز شدن پنل آخرین انتشار پایدار را از GitHub بررسی می‌کند. برای نصب نسخهٔ جدید یا هسته‌های مورد نیاز VPN، تأیید شما در پنل لازم است. [راهنمای به‌روزرسانی و نصب هسته‌ها](docs/INSTALL-fa.md#بهروزرسانی-از-داخل-پنل)
 
@@ -32,11 +32,11 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 ۱. به مودم وصل شوید، وارد LuCI شوید و از تنظیمات نسخهٔ پشتیبان بگیرید. فایل **IPK** را از لینک بالا دریافت کنید. اگر ZIP گرفته‌اید، ابتدا آن را روی کامپیوتر باز کنید. گزینهٔ «Source code» برای توسعه‌دهندگان است.
 
-۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.23.0-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
+۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.24.0-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
 
 ۳. یک بار از LuCI خارج شوید و دوباره وارد شوید. **Network → 5G Manager** را باز کنید. برای خواندن وضعیت لازم نیست تغییری اعمال کنید.
 
-[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.23.0/X28-5G-Manager-preview.html)
+[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.24.0/X28-5G-Manager-preview.html)
 
 </div>
 
@@ -56,6 +56,8 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 | گزارش خطا | آزمون وضعیت مودم و دسترسی به GitHub، زمان، علت احتمالی و راهنمای فارسی، کپی یا ارسال اختیاری |
 | پیشرفته ← [اشتراک اینترنت USB](docs/GUIDE-fa.md#usb) | خروجی آزمایشی USB-C برای ویندوز و مک، نمایش ترافیک و بازگشت زمان‌دار. مک به برنامهٔ سازگار با RNDIS نیاز دارد. |
 | پیشرفته ← [دسترسی راه دور](docs/GUIDE-fa.md#remote) | افزونهٔ اختیاری با IPv4 ثابت عمومی سیم‌کارت، گواهی دستگاه، قفل موقت ورود، خروج خودکار و سوابق محدود |
+| پیشرفته ← [دستگاه‌ها](docs/GUIDE-fa.md#devices) | مشاهده و جست‌وجو، قطع اتصال وای‌فای و بستن یا باز کردن اینترنت هر دستگاه |
+| پیشرفته ← [تنظیمات](docs/GUIDE-fa.md#hours) | خواب هفتگی وای‌فای یا توقف اینترنت دستگاه‌ها، رد کردن یک نوبت و بیداری زودتر |
 | VPN | ورود لینک، اشتراک و فایل، استثناهای مسیریابی، انتخاب مسیر برای هر دستگاه و شبکه، نمایش IP خروجی |
 
 [تصویر منبع اینترنت](docs/images/uplink.png) · [تصویر منابع مودم](docs/images/resources.png) · [تصویر VPN در تم تیره](docs/images/vpn-dark.png)

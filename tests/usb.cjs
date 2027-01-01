@@ -13,7 +13,7 @@ const {openPreview,decide}=require('./panel.cjs');
   const start=btn('آزمایش اشتراک USB'),keep=btn('اینترنت را بررسی کردم، نگه دار');
   const stop=btn('خاموش کردن USB'),reload=btn('تازه‌سازی وضعیت USB');
   await btn('پیشرفته').click();
-  assert.deepEqual(await p.locator('.advanced-nav button').allTextContents(),['دسترسی راه دور','اشتراک اینترنت USB']);
+  assert.deepEqual(await p.locator('.advanced-nav button').allTextContents(),['دسترسی راه دور','اشتراک اینترنت USB','دستگاه‌ها','تنظیمات']);
   const pass=p.getByLabel('رمز عبور',{exact:true});
   assert.equal(await pass.getAttribute('type'),'password');
   await pass.fill('temporary-test-only');

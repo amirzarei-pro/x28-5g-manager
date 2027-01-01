@@ -16,6 +16,9 @@ if [ -d /tmp/x28-tunnels ]; then echo "Stop external VPN profiles first." >&2; e
 # opkg calls the old prerm before installing the new package. Keep the
 # boot recovery services enabled across upgrades, including a failed one.
 [ "$1" != upgrade ] || exit 0
+if [ -e /etc/x28-hours.json ] || [ -e /tmp/x28-home/state ]; then
+ /usr/libexec/x28-manager/home clear || exit 1
+fi
 /etc/init.d/x28-tunnels disable
 /etc/init.d/x28-manager disable
 /etc/init.d/x28-clock disable

@@ -1,0 +1,226 @@
+#!/usr/bin/lua
+local dir='/usr/libexec/x28-manager/'
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local json=require 'luci.jsonc'
+local h=dofile(dir..'hours.lua')
+local lan=dofile(dir..'household.lua')
+local conf='/etc/x28-hours.json'
+local tmp='/tmp/x28-home'
+local state=tmp..'/state'
+local cron='/etc/crontabs/root'
+local method=arg[1]
+local function err(code)return {error=code}end
+local function run(s)return os.execute('('..s..') </dev/null >/dev/null 2>&1')==0 end
+local function read(name)
+ local f=io.open(name)
+ if not f then return end
+ local s=f:read(65537) or ''
+ f:close()
+ if #s<=65536 then return s end
+end
+local function atomic(name,content)
+ if content==nil then return not fs.lstat(name) or os.remove(name) end
+ local f=nx.open(name..'.new','w','600')
+ if not f then return false end
+ local ok=f:writeall(content)
+ f:close()
+ return ok and os.rename(name..'.new',name)
+end
+local function schedule(s)
+ local before=read(cron)
+ if not before and fs.lstat(cron) then return 'cron' end
+ before=before or ''
+ local jobs=h.jobs(before,s)
+ local old=read(conf)
+ if s and not run('/etc/init.d/cron enabled') then return 'cron' end
+ local function install(text)
+  if not atomic(tmp..'/jobs',text) then return false end
+  local ok=run('crontab -c /etc/crontabs '..tmp..'/jobs')
+  os.remove(tmp..'/jobs')
+  return ok and read(cron)==text
+ end
+ if before~=jobs then
+  if (read(cron) or '')~=before then return 'changed' end
+  if not install(jobs) then
+   if read(cron)==jobs then install(before) end
+   return 'cron'
+  end
+ end
+ if s and not run('pidof crond') then
+  run('/etc/init.d/cron start')
+  nx.nanosleep(0,300000000)
+  if not run('pidof crond') then
+   if jobs~=before then install(before) end
+   return 'cron'
+  end
+ end
+ local text=s and json.stringify(s) or nil
+ if text~=old and not atomic(conf,text) then
+  if jobs~=before then install(before) end
+  return 'storage'
+ end
+end
+local function busy()
+ local usb=json.parse(read('/tmp/x28-usb/session') or '')
+ if usb and usb.deadline then return true end
+ for _,p in ipairs({'/etc/x28-manager.pending','/etc/x28-autotune.running','/tmp/x28-wlan/pending',
+  '/etc/x28-uplink-trial/id','/var/lock/x28-vpn-applying'}) do
+  if fs.access(p) then return true end
+ end
+end
+local function lock(p)
+ local f=nx.open(p,'a','600')
+ if f and f:lock('tlock') then return f end
+end
+local function main()
+ fs.mkdir(tmp,'700')
+ local info=fs.lstat(tmp)
+ if not info or info.type~='dir' or info.uid~=0 or info.modestr~='rwx------' then return err('storage') end
+ local guard=lock(tmp..'/lock')
+ if not guard and (method=='begin' or method=='wake' or method=='sync' or method=='reload') then
+  for attempt=1,25 do
+   nx.nanosleep(0,200000000)
+   guard=lock(tmp..'/lock')
+   if guard then break end
+  end
+ end
+ if not guard then return err('busy') end
+ local s=json.parse(read(conf) or '')
+ if not h.valid(s) then s=nil end
+ local r=json.parse(read(state) or '') or {}
+ r.blocks=r.blocks or {}
+ local function save()
+  assert(atomic(state,json.stringify(r)))
+ end
+ local now=os.time()
+ local id,inWindow,weekday
+ if s then
+  id,inWindow,weekday=h.slot(s,now)
+  if inWindow and not r.sleep and r.skip~=id and method~='begin' then id,inWindow,weekday=h.slot(s,now,true) end
+ end
+ local function wake()
+  if r.sleep=='wifi' then
+   if not lan.wifi(r.aps,true) then return 'wifi' end
+  elseif r.sleep=='internet' then
+   if not lan.filter(r.blocks,false) then return 'firewall' end
+  end
+  r.sleep=nil;r.aps=nil;r.night=nil
+ end
+ local function done(problem)
+  r.problem=problem
+  save()
+  if problem then return err(problem) end
+  return {ok=true}
+ end
+ if method=='devices_status' then
+  local data=lan.devices(r.blocks)
+  data.sleep=r.sleep
+  return data
+ end
+ if method=='hours_status' then
+  local jobs=read(cron)
+  return {enabled=s~=nil,settings=s,active=r.sleep,skipped=id~=nil and id==r.skip,started=inWindow,
+   day=weekday,date=id,clock=os.date('%Y-%m-%d %H:%M',now),problem=r.problem,
+   cron=s~=nil and h.registered(jobs,s) and run('pidof crond')}
+ end
+ -- Internal events are never registered as RPC methods.
+ if method=='wake' or method=='sync' or method=='reload' then
+  if r.sleep and (method=='wake' or not inWindow or r.night~=id) then return done(wake()) end
+  if method=='reload' and (next(r.blocks) or r.sleep=='internet') then
+   if not lan.filter(r.blocks,r.sleep=='internet') then return done('firewall') end
+  end
+  return {ok=true}
+ end
+ if method=='clear' then
+  local problem=wake()
+  if problem then return done(problem) end
+  if next(r.blocks) and not lan.filter({},false) then return done('firewall') end
+  r.blocks={}
+  problem=schedule(nil)
+  if problem then return done(problem) end
+  os.remove(state)
+  return {ok=true}
+ end
+ if method=='begin' then
+  if not s or not inWindow or now<1704067200 or r.skip==id or r.sleep then return {ok=true} end
+  -- Never start if somebody has removed or edited the wake-up entries.
+  local jobs=read(cron)
+  if not h.registered(jobs,s) or not run('pidof crond') then return done('cron') end
+  local radio=lock('/tmp/x28-manager.lock')
+  local vpn=lock('/var/lock/x28-vpn.lock')
+  if busy() or not radio or not vpn then return done('busy') end
+  if s.mode=='wifi' then
+   local list,problem=lan.sleepTargets()
+   if not list then return done(problem) end
+   r.aps=list
+  end
+  -- Record how to undo this before changing live networking.
+  r.night=id;r.sleep=s.mode
+  save()
+  local ok,problem
+  if s.mode=='wifi' then ok=lan.wifi(r.aps,false);problem='wifi'
+  else ok=lan.filter(r.blocks,true);problem='firewall' end
+  if not ok then return done(wake() or problem) end
+  return done()
+ end
+ local input=json.parse(io.read(2048) or '')
+ if type(input)~='table' then return err('input') end
+ if method=='devices' then
+  local key=lan.mac(input.mac)
+  if not key then return err('input') end
+  if input.action=='kick' then
+   if busy() then return err('busy') end
+   local problem=lan.disconnect(key)
+   if problem then return err(problem) end
+   return {ok=true}
+  end
+  if input.action=='pause' then
+   local _,known=lan.devices(r.blocks)
+   if not known[key] or r.blocks[key] then return err('changed') end
+   local count=0
+   for _ in pairs(r.blocks) do count=count+1 end
+   if count>=24 then return err('limit') end
+  elseif input.action~='allow' or not r.blocks[key] then return err('input') end
+  local old=r.blocks[key]
+  r.blocks[key]=input.action=='pause' or nil
+  save()
+  if r.sleep~='internet' and not lan.filter(r.blocks,false) then
+   r.blocks[key]=old
+   save()
+   lan.filter(r.blocks,false)
+   return err('firewall')
+  end
+  return {ok=true}
+ end
+ if method~='hours' or type(input.payload)~='string' then return err('input') end
+ local p=json.parse(input.payload)
+ if type(p)~='table' then return err('input') end
+ if p.action=='skip' or p.action=='resume' then
+  if not s or p.date~=id then return err('changed') end
+  if p.action=='resume' and inWindow then return err('changed') end
+  local problem=wake()
+  if problem then return done(problem) end
+  r.skip=p.action=='skip' and id or nil
+  return done()
+ end
+ local plan
+ if p.action=='save' then
+  if not h.valid(p) then return err('input') end
+  if now<1704067200 then return err('clock') end
+  if p.mode=='wifi' and r.sleep~='wifi' then
+   local list,why=lan.sleepTargets()
+   if not list then return err(why) end
+  end
+  plan={start=p.start,finish=p.finish,mode=p.mode,days=p.days}
+ elseif p.action~='disable' then return err('input') end
+ local problem=wake()
+ if problem then return done(problem) end
+ r.skip=nil
+ return done(schedule(plan))
+end
+local ok,result=pcall(main)
+if not ok then result=err('failed') end
+if method=='devices_status' or method=='hours_status' or method=='devices' or method=='hours' then
+ print(json.stringify(result))
+elseif result.error then os.exit(1) end

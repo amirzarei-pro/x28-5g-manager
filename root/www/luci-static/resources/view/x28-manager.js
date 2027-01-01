@@ -129,10 +129,10 @@ return view.extend({
 .xm .tile b{display:block;font-size:clamp(18px,2.3cqw,24px);line-height:1.35;margin:5px 0 2px;letter-spacing:-.4px;text-align:right}
 .xm .tile small{color:var(--sub);font:12px/1.5 monospace}
 .xm .tabsx{display:grid;grid-template-columns:repeat(8,auto);border-bottom:1px solid var(--line);padding:0 10px}
-.xm .advanced-nav{display:flex;gap:4px;padding:4px;margin-bottom:18px;border-radius:10px;background:var(--panel);max-width:100%;width:350px}
-.xm .advanced-nav button{flex:1 1 50%;border:1px solid transparent;background:transparent;color:var(--sub);padding:7px 16px;white-space:nowrap}
+.xm .advanced-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;margin-bottom:18px;border-radius:10px;background:var(--panel);max-width:100%;width:680px}
+.xm .advanced-nav button{border:1px solid transparent;background:transparent;color:var(--sub);padding:7px 6px;white-space:nowrap}
 .xm .advanced-nav button.on{border-color:var(--line);background:var(--paper);color:var(--pond);box-shadow:var(--shadow)}
-@container (max-width:440px){.xm .advanced-nav{width:100%}.xm .advanced-nav button{padding:6px 2px;font-size:13px;white-space:normal}}
+@container (max-width:695px){.xm .advanced-nav{grid-template-columns:repeat(2,1fr);width:100%}.xm .advanced-nav button{padding:6px 2px;font-size:13px;white-space:normal}}
 .xm .tabsx.restricted{grid-template-columns:repeat(3,1fr)}
 .xm .tabsx button,.xm .tabsx button.on{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--sub);padding:12px 3px 10px;border-radius:0;border-bottom:3px solid transparent;font-size:14px;overflow-wrap:normal;word-break:normal;line-height:1.5}
 .xm .tabsx button.on{border-color:var(--pond);color:var(--pond);font-weight:800}
@@ -451,7 +451,9 @@ return view.extend({
  paths.push('M4 6h3m4 0h9M4 12h9m4 0h3M4 18h3m4 0h9M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z');
  const sections=[
   {name:'remote',label:'دسترسی راه دور'},
-  {name:'usb',label:'اشتراک اینترنت USB'}
+  {name:'usb',label:'اشتراک اینترنت USB'},
+  {name:'devices',label:'دستگاه‌ها'},
+  {name:'hours',label:'تنظیمات'}
  ];
  let current=sections[0];
  async function openAdvanced(section){

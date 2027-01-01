@@ -111,7 +111,7 @@ func TestAuthentication(t *testing.T) {
 	if len(logs) != 6 || !logs[5] || !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatal("session properties")
 	}
-	for _, name := range []string{"install_update", "remote", "vpn", "system", "trial", "file", "install_remote", "remove_engine", "remove_remote"} {
+	for _, name := range []string{"install_update", "remote", "vpn", "system", "trial", "file", "install_remote", "remove_engine", "remove_remote", "devices_status", "devices", "hours_status", "hours"} {
 		send("/rpc", `{"method":"`+name+`"}`, 403)
 	}
 	send("/cgi-bin/luci", "{}", 404)

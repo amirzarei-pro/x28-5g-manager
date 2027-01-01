@@ -1,0 +1,5 @@
+#!/bin/sh
+# Restore only our temporary LAN rules after a full fw3 reload.
+if [ "$ACTION" = reload ] && [ -s /tmp/x28-home/state ]; then
+ /usr/libexec/x28-manager/home reload
+fi
