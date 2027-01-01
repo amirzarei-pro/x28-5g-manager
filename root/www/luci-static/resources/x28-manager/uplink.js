@@ -1,8 +1,8 @@
 'use strict';
 'require baseclass';
-'require rpc';
-const read=rpc.declare({object:'x28.manager',method:'uplink_status',reject:true,nobatch:true});
-const write=rpc.declare({object:'x28.manager',method:'uplink',params:['payload'],reject:true,nobatch:true});
+'require x28-manager.diagnostics as diagnostics';
+const read=diagnostics.declare({object:'x28.manager',method:'uplink_status',reject:true,nobatch:true});
+const write=diagnostics.declare({object:'x28.manager',method:'uplink',params:['payload'],reject:true,nobatch:true});
 const errors={
  busy:'مودم مشغول است. تغییرات باز یا آزمایش قبلی را تمام کنید.',profile:'شبکه را انتخاب و رمز ۸ تا ۶۳ بایتی را بررسی کنید.',
  layout:'چیدمان شبکه، نام رابط یا تنظیمات رادیو با این انتخاب سازگار نیست. وای‌فای خود مودم را انتخاب نکنید.',

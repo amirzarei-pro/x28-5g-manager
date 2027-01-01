@@ -1,9 +1,9 @@
 'use strict';
 'require baseclass';
 'require fs';
-'require rpc';
+'require x28-manager.diagnostics as diagnostics';
 
-const request=rpc.declare({object:'x28.manager',method:'ussd',params:['code','token'],reject:true});
+const request=diagnostics.declare({object:'x28.manager',method:'ussd',params:['code','token'],reject:true});
 function digits(s){
  return s.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15));
 }
@@ -148,7 +148,7 @@ return baseclass.extend({
     const end=stream.scrollHeight-stream.scrollTop-stream.clientHeight<36;
     groups=g;draw(end);
     if(force)note(sorted.length.toLocaleString('fa-IR')+' پیام روی مودم');
-   }catch(e){note('صندوق پیامک در دسترس نیست. دسترسی Telephony را بررسی کنید.',true);}
+   }catch(e){diagnostics.record('sms_list','failed');note('صندوق پیامک در دسترس نیست. دسترسی Telephony را بررسی کنید.',true);}
    finally{fetching=false;update();}
   }
   async function sendSMS(){
@@ -160,6 +160,7 @@ return baseclass.extend({
     const r=await sms(['send',n,body]);if(!r.ok)throw Error();
     text.value='';selection=key(n);note('مودم پیام را پذیرفت. تحویل به گیرنده هنوز مشخص نیست.');
    }catch(e){
+    diagnostics.record('sms_send','failed');
     note(/rate limit/.test(e.message)?'سقف ارسال ساعتی مودم پر شده است.':/too long/.test(e.message)?'پیام برای ارسال طولانی است.':'ارسال تأیید نشد. پیش از تلاش مجدد، پیام‌های ارسالی را بررسی کنید.',true);
    }finally{sending=false;update();await syncSilent();}
   }

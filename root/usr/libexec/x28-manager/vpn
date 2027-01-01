@@ -131,7 +131,12 @@ local function change(c,p,on)
 end
 local function main()
  local c=uci.cursor()
- if not fs.access(init) or not fs.access('/usr/bin/xray') or not c:get(cfg,g) then return err('missing') end
+ if not fs.access(init) or not c:get(cfg,g) or not fs.access(profiles.engines.wg_multi,'x') then
+  if arg[1]=='vpn_status' then
+   return {error='missing',engines=profiles.available(),passwall=fs.access(init) and c:get(cfg,g)~=nil or false}
+  end
+  return err('missing')
+ end
  if arg[1]=='egress' then return dofile('/usr/libexec/x28-manager/egress.lua')(c,running) end
  if arg[1]=='vpn_status' then return status(c) end
  if arg[1]~='vpn' then return err('input') end
@@ -170,4 +175,4 @@ local function main()
  return result
 end
 local ok,result=pcall(main)
-print(json.stringify(ok and result or err('failed')))
+print(json.stringify(ok and result or dofile('/usr/libexec/x28-manager/fault.lua')(result)))

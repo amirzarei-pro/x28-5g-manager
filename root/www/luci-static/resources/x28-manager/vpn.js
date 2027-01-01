@@ -1,9 +1,9 @@
 'use strict';
 'require baseclass';
-'require rpc';
+'require x28-manager.diagnostics as diagnostics';
 
-const read=rpc.declare({object:'x28.manager',method:'vpn_status',reject:true});
-const write=rpc.declare({object:'x28.manager',method:'vpn',params:['action','id','name','link','policy'],reject:true});
+const read=diagnostics.declare({object:'x28.manager',method:'vpn_status',reject:true});
+const write=diagnostics.declare({object:'x28.manager',method:'vpn',params:['action','id','name','link','policy'],reject:true});
 const errors={
  profile:'ساختار کانفیگ معتبر نیست. آدرس، کلیدها و نوع اتصال را بررسی کنید.',
  inline:'فایل OpenVPN باید CA و اطلاعات ورود یا گواهی و کلید را داخل خودش داشته باشد. کلید رمزدار پشتیبانی نمی‌شود.',
@@ -52,7 +52,7 @@ const errors={
  failed:'نتیجه مشخص نیست. پیش از تکرار، وضعیت را تازه کنید.'
 };
 return baseclass.extend({
- mount:function(host,{add,button,canWrite,checkIP}){
+ mount:function(host,{add,button,canWrite,checkIP,installer}){
   let state=null,busy=false;
   add(host,'style').textContent=`
    .xm .vpgrid{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:24px}
@@ -105,7 +105,12 @@ return baseclass.extend({
    if(!item)return;
    choice.textContent='';
    add(choice,'b','',label(item.protocol)).dir='ltr';
-   add(choice,'span','muted',state.engines?.[item.protocol]===false?'نیاز به نصب موتور':item.protocol==='wg_multi'?'چند همتا با مسیرهای مستقل':engine(item.protocol)==='Xray'?'با هستهٔ موجود':'اجرای کمکی هنگام اتصال');
+   if(state.engines?.[item.protocol]===false){
+    button(choice,'نیاز به نصب '+engine(item.protocol),()=>{
+     cores.open=true;
+     cores.scrollIntoView({block:'center'});
+    });
+   }else add(choice,'span','muted',item.protocol==='wg_multi'?'چند همتا با مسیرهای مستقل':engine(item.protocol)==='Xray'?'با هستهٔ موجود':'اجرای کمکی هنگام اتصال');
    if(state.selected===item.id&&state.enabled)add(choice,'span','xlive','انتخاب فعلی');
   }
   function servers(list,id){
@@ -239,14 +244,64 @@ return baseclass.extend({
    element.removeAttribute('aria-invalid');element.removeAttribute('aria-describedby');
   });
   function tell(where,text,bad=false){where.textContent=text;where.classList.toggle('bad',bad);}
+  const cores=add(host,'details','xcores');
+  const coreHead=add(cores,'summary');
+  add(coreHead,'strong','','هسته‌های VPN');
+  const coreCount=add(coreHead,'span','muted');
+  const coreList=add(cores,'div','core-list');
+  const coreTypes=[
+   {id:'xray',name:'Xray',key:'wg_multi',usage:'هستهٔ اصلی مسیریابی'},
+   {id:'openvpn',name:'OpenVPN',key:'openvpn',usage:'فایل‌های ‎.ovpn'},
+   {id:'openconnect',name:'OpenConnect',key:'openconnect',usage:'حساب Cisco AnyConnect'},
+   {id:'mihomo',name:'Mihomo',key:'tuic',usage:'TUIC و AmneziaWG'}
+  ];
+  add(cores,'style').textContent=`
+   .xm .core-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin-top:12px}
+   .xm .core-list>div{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+   .xm .core-list b{font:600 15px Arial}
+   .xm .core-list .installed{color:var(--ok);font-size:13px}
+   .xm .core-list .spread{min-height:44px}
+   .xm .core-list button,.xm .xchoice button{color:var(--pond);font-size:13px}
+  `;
+  async function refreshEngines(){
+   if(!state)return refresh();
+   // Keep the selected server, search and unsaved routing edits.
+   const data=await read();
+   if(data.error)return refresh();
+   state.engines=data.engines;
+   showEngines(state);
+   routeInfo();
+   controls();
+  }
+  function showEngines(s){
+   cores.hidden=!s.engines;
+   if(cores.hidden)return;
+   coreList.textContent='';
+   let count=0;
+   for(const item of coreTypes){
+    const card=add(coreList,'div'),row=add(card,'div','spread');
+    add(row,'b','',item.name).dir='ltr';
+    if(s.engines[item.key]){
+     add(row,'span','installed','نصب شده');
+     count++;
+    }else{
+     const action=button(row,'نصب',()=>installer.engine(item,refreshEngines));
+     action.setAttribute('aria-label','نصب '+item.name);
+    }
+    add(card,'div','muted',item.usage);
+   }
+   coreCount.textContent=count+' از '+coreTypes.length+' هسته نصب شده';
+   if(s.error==='missing')cores.open=true;
+  }
+  cores.hidden=true;
   const panel=add(host,'details','xpolicy');
   const summary=add(panel,'summary');
   add(summary,'strong','','مسیریابی پیشرفته');
   const badge=add(summary,'span','muted');
   add(panel,'style').textContent=`
-   .xm .xpolicy{display:block;border-top:1px solid var(--line);margin-top:22px;padding-top:14px}
-   .xm .xpolicy summary{font-size:16px;cursor:pointer;color:var(--pond);padding:5px 0}
-   .xm .xpolicy summary span{margin-right:14px;display:inline-block}
+   .xm :is(.xpolicy,.xcores){display:block;border-top:1px solid var(--line);margin-top:22px;padding-top:14px}
+   .xm :is(.xpolicy,.xcores) summary{font-size:16px;cursor:pointer;color:var(--pond);padding:5px 0}
+   .xm :is(.xpolicy,.xcores) summary span{margin-right:14px;display:inline-block}
    .xm .xpolicy .xir{display:flex;flex-wrap:wrap;gap:12px 24px;margin:15px 0 18px}
    .xm .xir label{display:flex;align-items:center;gap:8px;cursor:pointer}
    .xm .xir input{accent-color:var(--pond);width:17px;height:17px;min-height:0;padding:0;cursor:pointer}
@@ -255,7 +310,7 @@ return baseclass.extend({
    .xm .xsets textarea{display:block;text-align:left;width:100%;max-width:100%;height:112px;resize:vertical;padding:9px 12px;font:14px/1.6 monospace;border:1px solid var(--edge);border-top:3px solid #197760;border-radius:5px;background:var(--paper);margin:7px 0;color:var(--ink);box-sizing:border-box}
    .xm .xsets label+label textarea{border-top-color:#e67242}
    .xm .xpolicy .vresult{overflow-wrap:anywhere}
-   @container(max-width:650px){.xm .xsets{grid-template-columns:1fr;gap:12px}.xm .xpolicy summary span{font-size:12px}}
+   @container(max-width:650px){.xm .xsets{grid-template-columns:1fr;gap:12px}.xm :is(.xpolicy,.xcores) summary span{font-size:12px}}
   `;
   const toggles=add(panel,'div','xir');
   function toggle(text){
@@ -416,6 +471,7 @@ return baseclass.extend({
    const d=policy();
    badge.textContent=dirty?'ویرایش ذخیره نشده':!state?'':(!d.ir&&!d.geo&&!d.direct&&!d.proxy?'بدون استثنای مقصد':state.enabled?'مسیرهای سفارشی':'مسیرهای ذخیره‌شده');
    renew.disabled=busy;
+   coreList.querySelectorAll('button').forEach(b=>b.disabled=!!(busy||state?.applying||state?.trial));
    select.disabled=locked||!select.value;
    finder.disabled=locked;
    single.disabled=multi.disabled=files.disabled=login.disabled=busy;
@@ -432,7 +488,7 @@ return baseclass.extend({
   select.onchange=()=>{routeInfo();controls();};
   function draw(s,applied=false){
    const keep=state&&edited()&&!applied;
-   state=s;showFeeds(s);
+   state=s;showFeeds(s);showEngines(s);
    if(!keep)fill(s.policy);
    const live=s.helperReady!==false&&s.enabled&&s.running&&s.routing&&s.client&&!s.applying,issue=!s.applying&&!live&&(s.enabled||s.running);
    path.className='vpath'+(live?' live':issue?' problem':'');
@@ -482,7 +538,17 @@ return baseclass.extend({
      tell(out,'تغییر مسیر تأیید نشد. وضعیت سرویس را بررسی کنید.',true);
     else tell(out,modifying?'مسیرهای شبکه اعمال شدند.':'');
    }catch(e){
+    if(e?.name!=='Error')diagnostics.exception(e);
     const d=e.detail||{},prefix=d.line?((d.field==='direct'?'مستقیم':'VPN')+'، خط '+d.line+' — '):'';
+    if(e.message==='missing'&&d.engines){
+     state=null;
+     showEngines(d);
+     title.textContent=d.passwall?'هستهٔ Xray نصب نیست':'PassWall 2 آماده نیست';
+     desc.textContent=d.passwall?'در بخش هسته‌های VPN، گزینهٔ نصب Xray را انتخاب کنید.':'نصب و تنظیمات PassWall 2 را در مودم بررسی کنید.';
+     path.className='vpath problem';via.textContent='؟';
+     tell(out,'');
+     return;
+    }
     tell(d.line?feedback:out,prefix+(errors[e.message]||errors.failed),true);
     if(d.line){panel.open=true;const area=d.field==='direct'?direct:proxy;area.setAttribute('aria-invalid','true');
      setTimeout(()=>{area.focus();area.scrollIntoView({block:'nearest'});},0);}

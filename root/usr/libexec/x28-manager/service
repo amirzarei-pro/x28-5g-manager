@@ -270,8 +270,9 @@ local function handle(method)
   return err('invalid')
  end
  local ok,res=pcall(dispatch);g:close()
- return ok and res or err('backend')
+ if not ok then error(res,0) end
+ return res
 end
 if arg[1]=='watch' or arg[1]=='boot' then guard(arg[1],arg[2]);return end
 local ok,res=pcall(handle,arg[1])
-print(json.stringify(ok and res or err('backend')))
+print(json.stringify(ok and res or dofile(dir..'fault.lua')(res,'backend')))

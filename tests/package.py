@@ -2,7 +2,8 @@ import io,tarfile,json,subprocess,pathlib,sys
 from elftools.elf.elffile import ELFFile
 def check(v):assert v
 root=pathlib.Path('root')
-with tarfile.open(next(pathlib.Path('dist').glob('*.ipk'))) as ipk:
+version=(root/'usr/share/x28-manager/version').read_text().strip()
+with tarfile.open(pathlib.Path('dist')/f'luci-app-x28-manager_{version}_aarch64_generic.ipk') as ipk:
  assert ipk.extractfile('./debian-binary').read()==b'2.0\n'
  control=tarfile.open(fileobj=ipk.extractfile('./control.tar.gz'))
  spec=control.extractfile('./control').read().decode()
@@ -33,6 +34,8 @@ acl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-manag
 assert json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-ussd']['write']['ubus']['x28.manager']==['ussd']
 vpnacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-vpn']
 assert vpnacl['read']['ubus']['x28.manager']==['vpn_status','egress'] and vpnacl['write']['ubus']['x28.manager']==['vpn']
-assert set(rpc)-{'ussd','vpn_status','vpn','egress'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
-assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status'}
+installacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-install']
+assert set(installacl['write']['ubus']['x28.manager'])=={'install_update','install_engine'}
+assert set(rpc)-{'ussd','vpn_status','vpn','egress','install_update','install_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
+assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status','update_check','install_status','diagnostics'}
 print('IPK packaging, file contents, executable modes, JSON, shell, RPC ACLs, AArch64 ELF passed')

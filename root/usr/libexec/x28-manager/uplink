@@ -170,4 +170,4 @@ local function main()
  return {applying=true}
 end
 local ok,res=pcall(main)
-print(json.stringify(ok and res or err('failed')))
+print(json.stringify(ok and res or dofile(dir..'fault.lua')(res)))

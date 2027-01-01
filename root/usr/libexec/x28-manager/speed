@@ -90,4 +90,4 @@ local function run()
  return {bytes=size,ms=sec*1000}
 end
 local ok,res=pcall(run)
-print(json.stringify(ok and res or {error='failed'}))
+print(json.stringify(ok and res or dofile('/usr/libexec/x28-manager/fault.lua')(res)))

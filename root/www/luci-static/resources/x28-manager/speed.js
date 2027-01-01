@@ -1,8 +1,8 @@
 'use strict';
 'require baseclass';
-'require rpc';
+'require x28-manager.diagnostics as diagnostics';
 
-const measure=rpc.declare({object:'x28.manager',method:'speed',params:['kind','mb','source','server'],reject:true,nobatch:true});
+const measure=diagnostics.declare({object:'x28.manager',method:'speed',params:['kind','mb','source','server'],reject:true,nobatch:true});
 
 // Keep rpcd's per-request ceiling. Multiples of five preserve the combined
 // split even when LibreSpeed rounds downloads to whole MiB. Leave >5 units

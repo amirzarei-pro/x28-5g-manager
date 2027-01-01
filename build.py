@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as td:
  data=tree(Path('root'))
  data['usr/libexec/x28-manager/radio.so']=(lib.read_bytes(),0o755)
  control=tree(Path('control'))
- name='luci-app-x28-manager';version='0.14.0-1';machine='aarch64_generic'
+ name='luci-app-x28-manager';version=data['usr/share/x28-manager/version'][0].decode().strip();machine='aarch64_generic'
  control['control']=(f'''Package: {name}
 Version: {version}
 Architecture: {machine}
@@ -53,8 +53,10 @@ font=base64.b64encode(data['www/luci-static/resources/x28-manager/x28-persian.wo
 js=js.replace('prev=null,hist=[]','prev={clock:0,dev:"ccmni1",rx:1800000000,tx:98000000},hist=Array.from({length:29},(_,j)=>[-93+Math.round(5*Math.cos(j)+2*Math.sin(4*j)),-75+Math.round(5*Math.sin(j/2)+2*Math.cos(2*j))])')
 mail=Path('root/www/luci-static/resources/x28-manager/messages.js').read_text()
 vpn=Path('root/www/luci-static/resources/x28-manager/vpn.js').read_text()
+packages=Path('root/www/luci-static/resources/x28-manager/packages.js').read_text()
+diagnostics=Path('root/www/luci-static/resources/x28-manager/diagnostics.js').read_text()
 resources=Path('root/www/luci-static/resources/x28-manager/resources.js').read_text()
 uplink=Path('root/www/luci-static/resources/x28-manager/uplink.js').read_text()
 speed=Path('root/www/luci-static/resources/x28-manager/speed.js').read_text()
 preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
-(out/'X28-5G-Manager-preview.html').write_text(preview)
+(out/'X28-5G-Manager-preview.html').write_text(preview.replace('/*PACKAGES*/',packages).replace('/*DIAGNOSTICS*/',diagnostics).replace('/*VERSION*/',version))

@@ -25,9 +25,29 @@ const fs={exec:async(path,args)=>{
 }};
 const demoNetworks=[{id:'default_radio_2g',name:'X28 Home',band:'2g'},{id:'default_radio_5g',name:'X28 Home 5G',band:'5g'},{id:'lan',name:'LAN',band:'lan'}];
 const vpnState={policy:{networks:demoNetworks.map(n=>({...n,route:''}))},feeds:[],clients:[{mac:'02:00:00:00:00:11',name:'Living-Room TV',ip:'192.168.2.111'},{mac:'02:00:00:00:00:12',name:'MacBook',ip:'192.168.2.112'},{mac:'02:00:00:00:00:13',name:'Phone',ip:'192.168.2.113'}],enabled:false,client:true,running:false,selected:'',nodes:[{id:'n1',name:'سرور آزمایشی',protocol:'vless'}]};
+vpnState.engines={wg_multi:true,openvpn:true,openconnect:false,awg:false,tuic:false};
+const demoInstall={checks:0,requests:[],release:null};
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
+ if(method==='diagnostics')return {panel:'/*VERSION*/',openwrt:'23.05.5',kernel:'5.15.167',logread:true,events:[{source:'rpcd',code:'timeout',count:2}]};
+ if(method==='access')return {access:true};
+ if(method==='update_check'){
+  demoInstall.checks++;
+  return demoInstall.release||{current:'/*VERSION*/'};
+ }
+ if(method==='install_engine'||method==='install_update'){
+  demoInstall.requests.push([method,arg,token]);
+  return {id:String(demoInstall.requests.length)};
+ }
+ if(method==='install_status'){
+  const [action,key]=demoInstall.requests[Number(arg)-1];
+  if(action==='install_engine'){
+   if(key==='mihomo')vpnState.engines.tuic=vpnState.engines.awg=true;
+   else vpnState.engines[key==='xray'?'wg_multi':key]=true;
+  }
+  return {id:arg,ok:true};
+ }
  if(method==='uplink_status')return structuredClone(upState);
  if(method==='uplink'){
   const d=JSON.parse(arg);upCalls.push(d.action);
@@ -46,7 +66,7 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
   return structuredClone(upState);
  }
  if(method==='egress')return {sim:'192.0.2.15',vpn:vpnState.enabled?'203.0.113.91':'',enabled:vpnState.enabled};
- if(method==='vpn_status')return structuredClone(vpnState);
+ if(method==='vpn_status')return vpnState.engines.wg_multi?structuredClone(vpnState):{error:'missing',passwall:true,engines:structuredClone(vpnState.engines)};
  if(method==='vpn'){
   if(['subscribe','sync','unsubscribe'].includes(arg)){
    const summary={imported:0,removed:0,retained:0,ignored:0};
@@ -114,6 +134,12 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
  return {ok:true};
 }};
 const baseclass=view;
+const diagnostics=(function(){
+/*DIAGNOSTICS*/
+})();
+const packages=(function(){
+/*PACKAGES*/
+})();
 L.url=()=>'#';
 L.require=async(name)=>name==='x28-manager.speed'?(function(){
 /*SPEED*/

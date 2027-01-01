@@ -1,0 +1,74 @@
+#!/usr/bin/lua
+-- Read only on request. Return fixed event categories, never raw log messages.
+local json=require 'luci.jsonc'
+local function read(path,limit)
+ local file=io.open(path,'r')
+ if not file then return '' end
+ local text=file:read(limit) or ''
+ file:close()
+ return text
+end
+
+local sources={'x28-manager','x28-mipc','x28-clock','x28-tunnels','x28-uplink','ql_ril_service',
+ 'uhttpd','rpcd','passwall2','xray','mihomo','openvpn','openconnect','netifd','procd','kernel'}
+local signatures={
+ {'kernel panic','panic'},{'out of memory','oom'},{'oom-kill','oom'},{'killed process','oom'},
+ {'segfault','segfault'},{'segmentation fault','segfault'},{'signal 11','segfault'},
+ {'crash loop','crash-loop'},{'oops:','oops'},{'unable to handle kernel','oops'},
+ {'soft lockup','lockup'},{'hard lockup','lockup'},{'watchdog timeout','watchdog'},
+ {'no space left on device','storage-full'},{'stack traceback','lua-error'},
+ {'timed out','timeout'},{'timeout','timeout'},{'failed','failed'},{'.err ','error'},
+ {'.crit ','error'},{'fatal','fatal'}
+}
+local function classify(line)
+ for _,pair in ipairs(signatures) do
+  if line:find(pair[1],1,true) then return pair[2] end
+ end
+end
+local function component(line)
+ for _,name in ipairs(sources) do
+  if line:find(name,1,true) then return name end
+ end
+end
+local function collect()
+ local report={
+  panel=read('/usr/share/x28-manager/version',32):match('^(%d+%.%d+%.%d+%-%d+)%s*$'),
+  openwrt=read('/etc/openwrt_release',1024):match("DISTRIB_RELEASE='(%d+%.%d+%.%d+)'"),
+  kernel=read('/proc/sys/kernel/osrelease',64):match('^(%d+%.%d+%.%d+)'),
+  events={}
+ }
+ local function scan(text,previous)
+  for raw in text:gmatch('[^\r\n]+') do
+   local line=raw:sub(1,512):lower()
+   local code=classify(line)
+   local source=code and component(line)
+   if previous and line:match('^panic#') then code='panic' end
+   if previous then source='pstore' end
+   if code and source then
+    local events=report.events
+    local count=1
+    for i,item in ipairs(events) do
+     if item.source==source and item.code==code then
+      count=item.count+1
+      table.remove(events,i)
+      break
+     end
+    end
+    table.insert(events,1,{source=source,code=code,count=count})
+    events[9]=nil
+   end
+  end
+ end
+ local pipe=io.popen('timeout 2 logread -l 160 2>/dev/null')
+ if pipe then
+  local logs=pipe:read(32768) or ''
+  pipe:close()
+  report.logread=#logs>0
+  scan(logs,false)
+ end
+ -- A previous kernel crash is available only on firmware with persistent RAM logs.
+ scan(read('/sys/fs/pstore/dmesg-ramoops-0',8192),true)
+ return report
+end
+local ok,result=pcall(collect)
+print(json.stringify(ok and result or {error='unavailable'}))

@@ -1,0 +1,201 @@
+#!/usr/bin/lua
+-- Package writes run outside the RPC lifetime. Only fixed sources and engine IDs are accepted.
+local json=require 'luci.jsonc'
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local profiles=dofile('/usr/libexec/x28-manager/profiles.lua')
+local repo='amirzarei-pro/x28-5g-manager'
+local manager='luci-app-x28-manager'
+local work='/tmp/x28-install'
+local job=work..'/status'
+local ipk=work..'/manager.ipk'
+local archive=work..'/mihomo.gz'
+local staged='/usr/libexec/.x28-mihomo.new'
+local engines={
+ xray={path=profiles.engines.wg_multi,package='xray-core'},
+ openvpn={path=profiles.engines.openvpn,package='openvpn-openssl'},
+ openconnect={path=profiles.engines.openconnect,package='openconnect'},
+ mihomo={path=profiles.engines.tuic,
+  url='https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-arm64-v1.19.36.gz',
+  digest='8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925'}
+}
+local curl="curl -q -fs4 --proto '=https' --proto-redir '=https' --connect-timeout 4 "
+local function err(code)return {error=code} end
+local function read(path)
+ local f=io.open(path)
+ if not f then return '' end
+ local s=f:read(4096);f:close()
+ return s or ''
+end
+local function capture(cmd,limit)
+ local f=assert(io.popen(cmd..' 2>/dev/null'))
+ local data=f:read(limit or 4096);f:close()
+ return data or ''
+end
+local function installed()
+ local info=capture('opkg status '..manager)
+ if info:match('\nStatus: [^\n]* installed\n') and info:match('\nArchitecture: aarch64_generic\n') then
+  return info:match('\nVersion: (%d+%.%d+%.%d+%-%d+)\n')
+ end
+end
+local function newer(version,current)
+ local parts=current:gmatch('%d+')
+ for n in version:gmatch('%d+') do
+  local a,b=tonumber(n),tonumber(parts())
+  if a~=b then return a>b end
+ end
+ return false
+end
+local function check()
+ local current=installed()
+ if not current then return err('version') end
+ local data=capture(curl..'--max-time 7 --max-filesize 131072 https://api.github.com/repos/'..repo..'/releases/latest',131073)
+ local release=#data<=131072 and json.parse(data)
+ if type(release)~='table' or release.draft~=false or release.prerelease~=false or
+    type(release.tag_name)~='string' or type(release.assets)~='table' then return err('download') end
+ local tag=release.tag_name:match('^v(%d+%.%d+%.%d+)$')
+ local result={current=current}
+ for _,asset in ipairs(release.assets) do
+  local version=type(asset.name)=='string' and asset.name:match('^luci%-app%-x28%-manager_(%d+%.%d+%.%d+%-%d+)_aarch64_generic%.ipk$')
+  local digest=type(asset.digest)=='string' and asset.digest:match('^sha256:([0-9a-f]+)$')
+  if version and #version<=32 and version:match('^(.+)%-')==tag and asset.state=='uploaded' and
+     digest and #digest==64 and newer(version,result.version or current) then
+   result.version=version
+   result.digest=digest
+  end
+ end
+ return result
+end
+local function download(url,path,digest,limit)
+ local cmd=curl..'-L --max-redirs 4 --max-time 180 --max-filesize '..limit..' -o '..path..' '..url
+ if os.execute(cmd)~=0 then return err('download') end
+ if capture('sha256sum '..path):match('^(%x+)')~=digest then return err('checksum') end
+end
+local function blocked(update)
+ for _,p in ipairs({'/etc/x28-uplink-trial/id','/tmp/x28-wlan/pending','/etc/x28-manager.pending',
+                     '/etc/x28-autotune.running','/var/lock/x28-vpn-applying'}) do
+  if fs.access(p) then return err('busy') end
+ end
+ if read('/tmp/x28-plmn-scan.state'):match('^running') then return err('busy') end
+ if update and (fs.access('/tmp/x28-tunnels') or (fs.stat('/etc/x28-manager.policy','size') or 0)>0) then
+  return err('prepare')
+ end
+end
+local function lock(path)
+ local f=nx.open(path,'a','600')
+ if f and f:lock('tlock') then return f end
+end
+local function space(path,bytes)
+ local disk=fs.statvfs and fs.statvfs(path)
+ if not disk then return true end
+ local unit=disk.frsize and disk.frsize>0 and disk.frsize or disk.bsize
+ return disk.bavail*unit>=bytes
+end
+local function install(p,engine)
+ local update=not engine
+ local problem=blocked(update)
+ if problem then return problem end
+ if update then
+  -- Bind the confirmation to the exact release, even if the latest tag moved.
+  local release=check()
+  if release.error then return release end
+  if release.version~=p.version or release.digest~=p.digest then return err('changed') end
+  local tag=release.version:match('^(.+)%-')
+  local url='https://github.com/'..repo..'/releases/download/v'..tag..'/'..manager..'_'..release.version..'_aarch64_generic.ipk'
+  problem=download(url,ipk,release.digest,4*1024*1024)
+ elseif fs.access(engine.path,'x') then
+  return {ok=true}
+ elseif engine.package then
+  if os.execute('opkg update')~=0 then return err('feeds') end
+ else
+  if not space('/tmp',25*1024*1024) then return err('storage') end
+  problem=download(engine.url,archive,engine.digest,24*1024*1024)
+ end
+ if problem then return problem end
+
+ -- Recheck after the download, while holding both existing configuration locks.
+ local radio=lock('/tmp/x28-manager.lock')
+ local vpn=lock('/var/lock/x28-vpn.lock')
+ if not radio or not vpn then return err('busy') end
+ problem=blocked(update)
+ if problem then return problem end
+ if update then
+  if installed()~=p.current then return err('changed') end
+  if os.execute('opkg install '..ipk)~=0 or installed()~=p.version then return err('opkg') end
+ elseif not fs.access(engine.path,'x') then
+  if engine.package then
+   if os.execute('opkg install '..engine.package)~=0 then return err('opkg') end
+  else
+   if not space('/usr/libexec',64*1024*1024) then return err('storage') end
+   if fs.lstat(engine.path) then return err('exists') end
+   if os.execute('gzip -dc '..archive..' > '..staged)~=0 or not fs.chmod(staged,'755')
+      or not os.rename(staged,engine.path) then return err('storage') end
+  end
+  if not fs.access(engine.path,'x') then return err('verify') end
+ end
+ return {ok=true}
+end
+local function save(result)
+ local f=assert(nx.open(job..'.new','w','600'))
+ assert(f:writeall(json.stringify(result)))
+ f:close()
+ assert(os.rename(job..'.new',job))
+end
+local function start(p,engine)
+ local reader,writer=nx.pipe()
+ local pid=assert(nx.fork())
+ if pid~=0 then
+  writer:close()
+  local reply=reader:read(128);reader:close()
+  return json.parse(reply or '') or err('failed')
+ end
+ reader:close()
+ assert(nx.setsid())
+ local null=assert(nx.open('/dev/null','r+'))
+ for _,fd in ipairs({nx.stdin,nx.stdout,nx.stderr}) do assert(nx.dup(null,fd)) end
+ null:close()
+ local guard=lock(work..'/lock')
+ if not guard then writer:writeall(json.stringify(err('busy')));os.exit(0) end
+ local id=assert(read('/proc/sys/kernel/random/uuid'):match('^[%x%-]+'))
+ save({id=id,running=true})
+ writer:writeall(json.stringify({id=id}));writer:close()
+ local ok,result=pcall(install,p,engine)
+ if not engine then os.remove(ipk)
+ elseif engine==engines.mihomo then
+  os.remove(archive)
+  os.remove(staged)
+ end
+ if not ok then result=dofile('/usr/libexec/x28-manager/fault.lua')(result) end
+ result.id=id
+ save(result)
+ guard:close()
+ os.exit(0)
+end
+local function main()
+ local method=arg[1]
+ if method=='update_check' then return check() end
+ local p=json.parse(io.read(1024) or '')
+ if type(p)~='table' then return err('input') end
+ fs.mkdir(work,'700')
+ local dir=fs.lstat(work)
+ if not dir or dir.type~='dir' or dir.uid~=0 or dir.modestr~='rwx------' then return err('storage') end
+ if method=='install_status' then
+  local result=json.parse(read(job))
+  if not result or result.id~=p.id then return err('failed') end
+  if result.running and lock(work..'/lock') then
+   result=json.parse(read(job))
+   if not result or result.id~=p.id or result.running then return err('failed') end
+  end
+  return result
+ end
+ if method=='install_engine' and engines[p.engine] then return start(p,engines[p.engine]) end
+ if method=='install_update' and type(p.version)=='string' and p.version:match('^%d+%.%d+%.%d+%-%d+$')
+    and type(p.digest)=='string' and #p.digest==64 and p.digest:match('^[0-9a-f]+$') then
+  p.current=installed()
+  if not p.current or not newer(p.version,p.current) then return err('changed') end
+  return start(p)
+ end
+ return err('input')
+end
+local ok,result=pcall(main)
+print(json.stringify(ok and result or dofile('/usr/libexec/x28-manager/fault.lua')(result)))

@@ -1,11 +1,12 @@
 'use strict';
 'require view';
-'require rpc';
+'require x28-manager.diagnostics as diagnostics';
 'require poll';
+'require x28-manager.packages as packages';
 
 var call = {};
 ['status','signal','trial','keep','undo','tune'].forEach(function(k){
- call[k]=rpc.declare({object:'x28.manager',method:k,params:({status:['scores','resources'],trial:['payload'],keep:['id'],undo:['id'],tune:['action']})[k]||[],reject:true});
+ call[k]=diagnostics.declare({object:'x28.manager',method:k,params:({status:['scores','resources'],trial:['payload'],keep:['id'],undo:['id'],tune:['action']})[k]||[],reject:true});
 });
 return view.extend({
  handleSaveApply:null,handleSave:null,handleReset:null,
@@ -15,6 +16,18 @@ return view.extend({
  const root=el('div','xm'); root.dir='rtl';root.lang='fa';
  const writable=L.hasViewPermission()===true;
  const button=(to,label,fn,cls='')=>{let b=add(to,'button',cls,label);b.type='button';b.onclick=fn;return b;};
+ const report=()=>diagnostics.open(root,{add,button});
+ try{return buildPanel();}
+ catch(e){
+  diagnostics.exception(e,'panel');
+  const style=root.querySelector('style');
+  root.replaceChildren();
+  if(style)root.appendChild(style);
+  add(root,'p','','بارگیری پنل کامل نشد. جزئیات خطا را بررسی کنید.');
+  button(root,'گزارش خطا',report);
+  return root;
+ }
+ function buildPanel(){
  const labels={auto:'خودکار', '4g':'فقط 4G','5g':'فقط 5G',sa:'5G SA',nsa:'5G NSA',prefer:'اولویت 5G',both:'بازنشانی NR'};
  const detail={auto:'انتخاب خودکار بین 4G و 5G', '4g':'فقط LTE و LTE Advanced', '5g':'فقط NR، بدون تکیه به 4G',
  sa:'آزمایشی • فقط NR مستقل. تأیید به اتصال NR نیاز دارد.',
@@ -71,7 +84,7 @@ return view.extend({
 .xm .mark{width:27px;height:27px;color:var(--pond)}
 .xm .icon{width:18px;height:18px;vertical-align:middle;flex-shrink:0}
 .xm .modelx{font:700 13px monospace;letter-spacing:1px;color:var(--sub);border-inline-start:1px solid var(--line);padding-inline-start:12px}
-.xm .refreshx,.xm .exitip{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;color:var(--pond);border-color:transparent}
+.xm .refreshx,.xm .exitip,.xm .report-btn{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;color:var(--pond);border-color:transparent}
 .xm .exits{min-width:0;justify-content:center;gap:6px}
 .xm .exitip{background:var(--panel);color:var(--ink);min-width:155px;padding:6px 10px;justify-content:space-between}
 .xm .exitip b{font:600 13px/1.35 monospace}
@@ -181,6 +194,7 @@ return view.extend({
  .xm .topbar{padding:9px 12px;gap:6px}
  .xm .modelx,.xm .topbar .muted{display:none}
  .xm .topbar .rowx{gap:6px}
+ .xm .topbar .report-label{display:none}
  .xm .titlex{font-size:18px}
  .xm .pane:not(.editor),.xm .spectrum,.xm .rail,.xm .footx{padding:14px}
  .xm .freq .rowx{width:100%}.xm .freq select{flex:1 1 auto}
@@ -193,7 +207,7 @@ return view.extend({
 @container(max-width:425px){
  .xm .tabsx button,.xm .tabsx button.on{font-size:12px;min-height:50px;padding:4px 3px 2px}
  .xm .tile .muted{font-size:12px;gap:4px}.xm .tile{padding-inline:10px}
- .xm .exitip{flex-basis:100%}.xm .refreshx{padding-inline:5px}
+ .xm .exitip{flex-basis:100%}.xm .refreshx,.xm .report-btn{padding-inline:5px}
 }
 `;
  function svg(to,cls,box,body){
@@ -217,7 +231,7 @@ return view.extend({
  const sim=pill('سیم‌کارت','simip'),tunnelIP=pill('VPN','tunnelip');
  tunnelIP.b.hidden=true;
  let lastSource;
- const publicIP=rpc.declare({object:'x28.manager',method:'egress',reject:true,nobatch:true});
+ const publicIP=diagnostics.declare({object:'x28.manager',method:'egress',reject:true,nobatch:true});
  let lookup=0;
  async function checkIP(){
   const seq=++lookup;
@@ -240,6 +254,10 @@ return view.extend({
  let chartColors;
  const tools=add(head,'div','rowx'),fresh=add(tools,'span','muted');
  icon(button(tools,'تازه‌سازی',()=>{checkIP();refresh(true);},'refreshx'),3);
+ const reportButton=button(tools,'',report,'report-btn');
+ reportButton.title='گزارش خطا';reportButton.setAttribute('aria-label','گزارش خطا');
+ svg(reportButton,'icon','0 0 24 24','<path d="M12 3 2 21h20L12 3zm0 6v5m0 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>');
+ add(reportButton,'span','report-label','گزارش خطا');
  const theme=button(tools,'',()=>{
   const value=root.dataset.theme==='dark'?'light':'dark';
   setTheme(value);
@@ -286,11 +304,13 @@ return view.extend({
    const module=await L.require('x28-manager.messages');
    inbox.textContent='';
    if(!inbox.hidden)mail=module.mount(inbox,{add,button,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
-  }catch(e){inbox.textContent='بارگیری پیام‌ها انجام نشد. صفحه را تازه کنید.';}
+  }catch(e){diagnostics.exception(e,'messages');inbox.textContent='بارگیری پیام‌ها انجام نشد. صفحه را تازه کنید.';}
   finally{opening=false;}
  }
  paths.push('M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6');
  let vpn=null,openingVPN=false;
+ const installer=packages.mount(root,{add,button,writable,
+  canInstall:()=>ready&&!waiting&&!s.trial&&!s.switching&&!s.scanning&&s.tune!=='running'&&!vpn?.busy()&&!mail?.busy()&&!speed?.busy()&&!uplink?.busy()});
  async function openVPN(){
   if(vpn){vpn.refresh();return;}
   if(openingVPN)return;
@@ -298,8 +318,8 @@ return view.extend({
   try{
    const module=await L.require('x28-manager.vpn');
    tunnel.textContent='';
-   if(!tunnel.hidden)vpn=module.mount(tunnel,{add,button,checkIP,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
-  }catch(e){tunnel.textContent='بارگیری VPN انجام نشد. صفحه را تازه کنید.';}
+   if(!tunnel.hidden)vpn=module.mount(tunnel,{add,button,checkIP,installer,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
+  }catch(e){diagnostics.exception(e,'vpn');tunnel.textContent='بارگیری VPN انجام نشد. صفحه را تازه کنید.';}
   finally{openingVPN=false;}
  }
  const chipIcon=paths.push('M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3')-1;
@@ -312,7 +332,7 @@ return view.extend({
     const module=await L.require('x28-manager.resources');
     resources.textContent='';
     monitor=module.mount(resources,{add});
-   }catch(e){resources.textContent='بارگیری بخش منابع انجام نشد. صفحه را تازه کنید.';return;}
+   }catch(e){diagnostics.exception(e,'resources');resources.textContent='بارگیری بخش منابع انجام نشد. صفحه را تازه کنید.';return;}
    finally{loadingMonitor=false;}
   }
   if(!resources.hidden){monitor.reset();refresh(false);}
@@ -339,7 +359,7 @@ return view.extend({
      }});
    }
    if(!upstream.hidden)await uplink.refresh();
-  }catch(e){upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
+  }catch(e){diagnostics.exception(e,'uplink');upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
   finally{openingUp=false;}
  }
  const tabs=add(root,'nav','tabsx'),panes=[],tabBtns=[];
@@ -522,7 +542,7 @@ return view.extend({
     speedHost.textContent='';
     speed=module.mount(speedHost,{add,button,writable,refresh:()=>refresh(true),sync:syncTune,
      snapshot:()=>({ready,s,radio,rat:rats[radio.rat],time:lastRadio,source:srcNames[s.source||'sim'],waiting:waiting||reading||polling})});
-   }catch(e){speedHost.textContent='ابزار سنجش بارگیری نشد. صفحه را تازه کنید.';}
+   }catch(e){diagnostics.exception(e,'speed');speedHost.textContent='ابزار سنجش بارگیری نشد. صفحه را تازه کنید.';}
    finally{openingSpeed=false;}
   }
   if(speed&&!tuning.hidden)speed.paint();
@@ -623,7 +643,9 @@ return view.extend({
    if(['conflict','restore'].includes(s.last)&&s.trial)tell(errors[s.last],'warn');
    paint();
    if(started)trialBox.scrollIntoView({block:'nearest'});
-  }catch(e){if(monitor&&!resources.hidden)monitor.failed();ready=false;prev=null;
+  }catch(e){
+   if(e?.name!=='Error')diagnostics.exception(e);
+   if(monitor&&!resources.hidden)monitor.failed();ready=false;prev=null;
    for(const [a,b] of [up,down,nr,lte]){a.textContent='—';b.textContent='';}
    radio={};hist.length=0;plot();tech.textContent='—';desc.textContent='ارتباط با مودم برقرار نیست.';ca.textContent='اتصال محلی را بررسی کنید و تازه‌سازی را بزنید.';source.textContent='';fresh.textContent='بدون پاسخ';
    if(!cells.hidden)drawCells();apply.disabled=true;keep.disabled=true;tuneButtons.forEach(b=>b.disabled=true);badge.textContent='بدون پاسخ';badge.className='tag off';tell(errors[e.message]||errors.backend,'warn');}
@@ -631,7 +653,9 @@ return view.extend({
   if(!ready||s.scanning||!full||reading||document.hidden||s.tune==='running')return;
   reading=true;lastRadio=Date.now();
   try{const r=await call.signal();if(r.error)throw Error(r.error);radio=r;paintRadio();fresh.textContent='رادیو • '+new Date().toLocaleTimeString('fa-IR');}
-  catch(e){fresh.textContent='رادیو • دادهٔ تازه در دسترس نیست';tech.textContent='—';desc.textContent='اطلاعات رادیو در دسترس نیست.';ca.textContent='سیم‌کارت و آنتن را بررسی کنید.';radio={};hist.length=0;plot();if(!cells.hidden)cellTable.textContent='اطلاعات سلول‌ها در دسترس نیست.';for(const v of [lte,nr]){v[0].textContent='—';v[1].textContent='';}}
+  catch(e){
+   if(e?.name!=='Error')diagnostics.exception(e);
+   fresh.textContent='رادیو • دادهٔ تازه در دسترس نیست';tech.textContent='—';desc.textContent='اطلاعات رادیو در دسترس نیست.';ca.textContent='سیم‌کارت و آنتن را بررسی کنید.';radio={};hist.length=0;plot();if(!cells.hidden)cellTable.textContent='اطلاعات سلول‌ها در دسترس نیست.';for(const v of [lte,nr]){v[0].textContent='—';v[1].textContent='';}}
   finally{reading=false;if(speed&&!tuning.hidden)speed.paint();}
  }
  async function act(method,arg){
@@ -675,6 +699,8 @@ return view.extend({
   return refresh(now-lastRadio>=(s.trial?19500:59500));
  },2);
  refresh(true);
+ installer.check();
  return root;
+ }
  }
 });

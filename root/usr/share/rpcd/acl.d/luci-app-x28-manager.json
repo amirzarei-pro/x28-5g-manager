@@ -1,8 +1,12 @@
 {
  "luci-app-x28-manager": {
   "description": "X28 cellular dashboard and time-limited radio trials",
-  "read": {"ubus": {"x28.manager": ["status","signal","uplink_status"]}},
+  "read": {"ubus": {"x28.manager": ["status","signal","uplink_status","update_check","install_status","diagnostics"]}},
   "write": {"ubus": {"x28.manager": ["uplink","trial","keep","undo","tune","speed"]}}
+ },
+ "luci-app-x28-install": {
+  "description": "Install X28 Manager releases and supported VPN engines",
+  "write": {"ubus": {"x28.manager": ["install_update","install_engine"]}}
  },
  "luci-app-x28-vpn": {
   "description": "Manage X28 network-wide PassWall2 routing",

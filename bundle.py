@@ -6,11 +6,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parent
 dist = root / 'dist'
-packages = list(dist.glob('luci-app-x28-manager_*_aarch64_generic.ipk'))
-if len(packages) != 1:
-    raise SystemExit('Expected one X28 Manager IPK in dist/. Build in a clean checkout.')
-ipk = packages[0]
-version = ipk.name.split('_')[1].rsplit('-', 1)[0]
+revision = (root / 'root/usr/share/x28-manager/version').read_text().strip()
+ipk = dist / f'luci-app-x28-manager_{revision}_aarch64_generic.ipk'
+version = revision.rsplit('-', 1)[0]
 preview = dist / 'X28-5G-Manager-preview.html'
 guide = root / 'docs/INSTALL-fa.md'
 if ipk.name not in guide.read_text(encoding='utf-8'):
