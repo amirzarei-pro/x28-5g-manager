@@ -128,7 +128,7 @@ def call(method, **params):
     files['reply'] = None
     lua.execute(script)
     reply = json.loads(files['reply'] or g.output)
-    if method in ('install_engine', 'install_update', 'update_engine', 'engine_check') and reply.get('id'):
+    if method in ('install_engine', 'install_update', 'update_engine', 'engine_check', 'install_remote') and reply.get('id'):
         return call('install_status', id=reply['id'])
     return reply
 
@@ -184,6 +184,17 @@ actual_hash = digest
 assert call('install_update', version=target, digest=digest)['ok']
 assert files['/etc/x28-manager.policy'] == '{"nr":"sa"}'
 assert call('update_check') == {'current': target, 'http':200, 'net_ms':124}
+remote_name = f'x28-remote_{target}_aarch64_generic.ipk'
+assert call('install_remote')['stage']=='digest'
+release['assets'].append(dict(asset,name=remote_name))
+actual_hash='b'*64
+assert call('install_remote')['error']=='checksum'
+actual_hash=digest
+files['/usr/libexec/x28-manager/remote']='executable'
+assert call('install_remote')['ok']
+assert '/v0.10.0/'+remote_name in commands[-2]
+assert commands[-1]=='opkg install /tmp/x28-install/manager.ipk'
+release['assets'].pop()
 assert call('install_update', version=target, digest=digest)['error'] == 'changed'
 assert call('install_status', id='unrelated')['error'] == 'failed'
 failure = 'opkg update'

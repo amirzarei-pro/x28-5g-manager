@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -z "$IPKG_INSTROOT" ] || exit 0
+/etc/init.d/x28-remote enable || exit 1
+[ -s /etc/x28-remote/settings ] || exit 0
+/etc/init.d/x28-remote start

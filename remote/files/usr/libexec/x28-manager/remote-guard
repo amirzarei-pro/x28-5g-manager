@@ -1,0 +1,31 @@
+#!/bin/sh
+# The only ACCEPT lives on the bound cellular IPv4 and port while the listener is held.
+set -eu
+chain=X28_REMOTE
+remove_rules() {
+ for tool in iptables ip6tables; do
+  "$tool" -w 2 -D INPUT -i ccmni+ -p tcp --syn -j "$chain" 2>/dev/null || :
+  "$tool" -w 2 -F "$chain" 2>/dev/null || :
+  "$tool" -w 2 -X "$chain" 2>/dev/null || :
+ done
+}
+case "$1" in
+ down) remove_rules; exit 0 ;;
+ up) ;;
+ *) exit 1 ;;
+esac
+case "$2" in ccmni[0-9]*) ;; *) exit 1 ;; esac
+case "$3$4" in *[!0-9.]*) exit 1 ;; esac
+iptables -w 2 -S zone_wan_input >/dev/null
+remove_rules
+trap 'remove_rules' EXIT
+if [ -s /proc/net/if_inet6 ] || [ -d /proc/sys/net/ipv6 ]; then
+ ip6tables -w 2 -N "$chain"
+ ip6tables -w 2 -A "$chain" -j DROP
+ ip6tables -w 2 -I INPUT 1 -i ccmni+ -p tcp --syn -j "$chain"
+fi
+iptables -w 2 -N "$chain"
+iptables -w 2 -A "$chain" -i "$2" -d "$3" -p tcp --dport "$4" -j ACCEPT
+iptables -w 2 -A "$chain" -j DROP
+iptables -w 2 -I INPUT 1 -i ccmni+ -p tcp --syn -j "$chain"
+trap - EXIT

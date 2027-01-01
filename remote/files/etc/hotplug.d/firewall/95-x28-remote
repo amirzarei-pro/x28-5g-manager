@@ -1,0 +1,5 @@
+#!/bin/sh
+# fw3 flushes custom chains on a full restart.
+if [ "$ACTION" = reload ] && [ -f /tmp/x28-remote/ready ]; then
+ /etc/init.d/x28-remote restart
+fi

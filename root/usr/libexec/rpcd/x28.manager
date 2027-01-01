@@ -1,9 +1,14 @@
 #!/bin/sh
 case "$1" in
- list) echo '{"diagnostics":{},"update_check":{},"install_status":{"id":""},"install_update":{"version":"","digest":""},"install_engine":{"engine":""},"engine_check":{},"update_engine":{"engine":"","current":"","version":"","package":"","digest":""},"speed":{"kind":"","mb":"","source":"","server":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
+ list) echo '{"remote":{"payload":""},"install_remote":{},"diagnostics":{},"update_check":{},"install_status":{"id":""},"install_update":{"version":"","digest":""},"install_engine":{"engine":""},"engine_check":{},"update_engine":{"engine":"","current":"","version":"","package":"","digest":""},"speed":{"kind":"","mb":"","source":"","server":""},"uplink_status":{},"uplink":{"payload":""},"egress":{},"vpn_status":{},"vpn":{"action":"","id":"","name":"","link":"","policy":""},"status":{"scores":"","resources":""},"signal":{},"ussd":{"code":"","token":""},"trial":{"payload":""},"keep":{"id":""},"undo":{"id":""},"tune":{"action":""}}' ;;
  call) case "$2" in
+  remote)
+   if [ -x /usr/libexec/x28-manager/remote ]; then
+    exec /usr/libexec/x28-manager/remote configure
+   fi
+   echo '{"installed":false}' ;;
   diagnostics) exec /usr/libexec/x28-manager/diagnostics ;;
-  update_check|install_status|install_update|install_engine|engine_check|update_engine) exec /usr/libexec/x28-manager/packages "$2" ;;
+  install_remote|update_check|install_status|install_update|install_engine|engine_check|update_engine) exec /usr/libexec/x28-manager/packages "$2" ;;
   speed) exec /usr/libexec/x28-manager/speed ;;
   uplink|uplink_status) exec /usr/libexec/x28-manager/uplink "$2" ;;
   egress) exec timeout 8 /usr/libexec/x28-manager/vpn egress ;;

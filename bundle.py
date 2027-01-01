@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bundle one built IPK with the offline preview, Persian install guide and notices."""
-import hashlib
+import hashlib,sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parent
 dist = root / 'dist'
 revision = (root / 'root/usr/share/x28-manager/version').read_text().strip()
 ipk = dist / f'luci-app-x28-manager_{revision}_aarch64_generic.ipk'
+optional = [dist / f'x28-remote_{revision}_aarch64_generic.ipk'] if '--remote' in sys.argv else []
 version = revision.rsplit('-', 1)[0]
 preview = dist / 'X28-5G-Manager-preview.html'
 guide = root / 'docs/INSTALL-fa.md'
@@ -32,9 +33,9 @@ def add(z, name, data):
 
 
 with ZipFile(archive, 'w') as z:
-    for item in [ipk, preview, helper, guide, root / 'LICENSE', root / 'root/usr/share/x28-manager/OFL.txt']:
+    for item in [ipk, *optional, preview, helper, guide, root / 'LICENSE', root / 'root/usr/share/x28-manager/OFL.txt']:
         add(z, item.name, item.read_bytes())
-    add(z, 'SHA256SUMS', checksums([ipk, preview, helper]).encode())
+    add(z, 'SHA256SUMS', checksums([ipk, *optional, preview, helper]).encode())
 
-(dist / 'SHA256SUMS').write_bytes(checksums([ipk, preview, helper, archive]).encode())
+(dist / 'SHA256SUMS').write_bytes(checksums([ipk, *optional, preview, helper, archive]).encode())
 print(archive.name, archive.stat().st_size, 'bytes')

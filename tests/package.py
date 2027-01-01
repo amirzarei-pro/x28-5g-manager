@@ -35,7 +35,9 @@ assert json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-us
 vpnacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-vpn']
 assert vpnacl['read']['ubus']['x28.manager']==['vpn_status','egress'] and vpnacl['write']['ubus']['x28.manager']==['vpn']
 installacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-install']
-assert set(installacl['write']['ubus']['x28.manager'])=={'install_update','install_engine','engine_check','update_engine'}
-assert set(rpc)-{'ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
+assert set(installacl['write']['ubus']['x28.manager'])=={'install_update','install_engine','engine_check','update_engine','install_remote'}
+remoteacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-remote']
+assert remoteacl['write']['ubus']['x28.manager']==['remote'] and 'read' not in remoteacl
+assert set(rpc)-{'remote','install_remote','ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
 assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status','update_check','install_status','diagnostics'}
 print('IPK packaging, file contents, executable modes, JSON, shell, RPC ACLs, AArch64 ELF passed')

@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -z "$IPKG_INSTROOT" ] && [ "$1" = remove ] || exit 0
+rm -f /etc/x28-remote/settings /tmp/x28-remote/log /tmp/x28-remote/ready

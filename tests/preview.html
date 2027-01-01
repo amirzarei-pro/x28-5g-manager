@@ -35,8 +35,19 @@ const demoCores={
 };
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
-let ipChecks=0;
+let ipChecks=0,remoteReads=0,remoteDemo={installed:true,active:false,address:'203.0.113.27',events:[]};
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
+ if(method==='remote'){
+  const p=JSON.parse(arg);
+  if(p.action==='status')remoteReads++;
+  if(p.action==='disable')remoteDemo.active=remoteDemo.settings.enabled=false;
+  if(p.action==='save'){
+   const {password,action,replace,allowHTTP,static:fixed,...settings}=p;
+   remoteDemo={installed:true,active:true,address:p.ip,hasPassword:true,paired:p.mtls,settings:{...settings,enabled:true},
+    events:[{ip:'192.0.2.16',time:Date.now()/1000,ok:true},{ip:'192.0.2.24',time:Date.now()/1000-180,ok:false}]};
+  }
+  return structuredClone(remoteDemo);
+ }
  if(method==='diagnostics')return {panel:'/*VERSION*/',openwrt:'23.05.5',kernel:'5.15.167',logread:true,uptime:7581,available_kb:221064,events:[{source:'rpcd',code:'timeout',count:2,time:'14:23:10'}]};
  if(method==='access')return {access:true};
  if(method==='update_check'){
@@ -161,7 +172,9 @@ const packages=(function(){
 /*PACKAGES*/
 })();
 L.url=()=>'#';
-L.require=async(name)=>name==='x28-manager.speed'?(function(){
+L.require=async(name)=>name==='x28-manager.remote'?(function(){
+/*REMOTE*/
+})():name==='x28-manager.speed'?(function(){
 /*SPEED*/
 })():name==='x28-manager.uplink'?(function(){
 /*UPLINK*/

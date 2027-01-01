@@ -1,0 +1,4 @@
+#!/bin/sh
+[ -z "$IPKG_INSTROOT" ] || exit 0
+/etc/init.d/x28-remote stop || exit 1
+[ "$1" = upgrade ] || /etc/init.d/x28-remote disable

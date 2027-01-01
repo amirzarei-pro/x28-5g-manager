@@ -7,6 +7,7 @@ const access=rpc.declare({object:'session',method:'access',params:['scope','obje
 const checkRelease=diagnostics.declare({object:'x28.manager',method:'update_check',nobatch:true,reject:true});
 const update=diagnostics.declare({object:'x28.manager',method:'install_update',params:['version','digest'],reject:true});
 const install=diagnostics.declare({object:'x28.manager',method:'install_engine',params:['engine'],reject:true});
+const installRemote=diagnostics.declare({object:'x28.manager',method:'install_remote',reject:true});
 const checkEngines=diagnostics.declare({object:'x28.manager',method:'engine_check',nobatch:true,reject:true});
 const upgrade=diagnostics.declare({object:'x28.manager',method:'update_engine',params:['engine','current','version','package','digest'],reject:true});
 const status=diagnostics.declare({object:'x28.manager',method:'install_status',params:['id'],nobatch:true,reject:true});
@@ -142,6 +143,14 @@ return baseclass.extend({
   }
   return {
    busy:()=>running,
+   async remote(){
+    if(running||checking||!canInstall())throw Error('busy');
+    running=true;
+    try{
+     if(!await permitted('install_remote'))throw Error('access');
+     await waitForInstall(await installRemote());
+    }finally{running=false;}
+   },
    async check(){
     const release=await checkRelease().catch(()=>null);
     if(release?.version&&release.digest&&release.current)await showInstall(release);

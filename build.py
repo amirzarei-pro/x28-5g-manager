@@ -4,6 +4,8 @@ from pathlib import Path
 import base64
 import subprocess as sp,os,shutil,io,tempfile,tarfile,gzip,sys,hashlib,json
 os.chdir(Path(__file__).resolve().parent)
+addon='--remote' in sys.argv
+if addon:sys.argv.remove('--remote')
 out=Path(sys.argv[1] if len(sys.argv)>1 else 'dist').resolve();out.mkdir(exist_ok=True,parents=True)
 linker=os.environ.get('LD_LLD') or shutil.which('ld.lld')
 if not linker:
@@ -47,6 +49,31 @@ Description: Persian LuCI radio dashboard for X28 OpenWrt v1.4.0, with PassWall2
  ipk=out/f'{name}_{version}_{machine}.ipk'
  ipk.write_bytes(arch({'debian-binary':(b'2.0\n',0o644),'data.tar.gz':(arch(data),0o644),'control.tar.gz':(arch(control),0o644)}))
  print(ipk.name,ipk.stat().st_size,'bytes')
+ if addon:
+  binary=d/'remote'
+  run(['go','build','-trimpath','-buildvcs=false','-mod=readonly','-ldflags=-s -w -buildid=','-o',binary,'.'],
+      cwd='remote',env=dict(os.environ,CGO_ENABLED='0',GOOS='linux',GOARCH='arm64'))
+  files=tree(Path('remote/files'))
+  files['usr/libexec/x28-manager/remote']=(binary.read_bytes(),0o755)
+  goroot=Path(sp.check_output(['go','env','GOROOT'],text=True).strip())
+  deps=sp.check_output(['go','list','-m','-f','{{if not .Main}}{{.Dir}}{{end}}','all'],cwd='remote',text=True)
+  licenses=[goroot/'LICENSE']+[Path(path)/'LICENSE' for path in deps.splitlines() if path]
+  files['usr/share/x28-manager/remote-licenses.txt']=(b'\n'.join(p.read_bytes() for p in licenses),0o644)
+  hooks=tree(Path('remote/control'))
+  hooks['control']=(f'''Package: x28-remote
+Version: {version}
+Architecture: {machine}
+Maintainer: X28 Manager
+License: GPL-2.0-only, BSD-3-Clause
+Section: net
+Priority: optional
+Depends: luci-app-x28-manager (>= 0.21.0-1)
+Installed-Size: {sum(len(a[0]) for a in files.values())}
+Description: Optional, isolated X28 cellular management listener with TLS and client certificates.
+'''.encode(),0o644)
+  package=out/f'x28-remote_{version}_{machine}.ipk'
+  package.write_bytes(arch({'debian-binary':(b'2.0\n',0o644),'data.tar.gz':(arch(files),0o644),'control.tar.gz':(arch(hooks),0o644)}))
+  print(package.name,package.stat().st_size,'bytes')
 js=Path('root/www/luci-static/resources/view/x28-manager.js').read_text()
 font=base64.b64encode(data['www/luci-static/resources/x28-manager/x28-persian.woff2'][0]).decode()
 # Only the disconnected demo starts with a synthetic signal history.
@@ -59,4 +86,5 @@ resources=Path('root/www/luci-static/resources/x28-manager/resources.js').read_t
 uplink=Path('root/www/luci-static/resources/x28-manager/uplink.js').read_text()
 speed=Path('root/www/luci-static/resources/x28-manager/speed.js').read_text()
 preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
-(out/'X28-5G-Manager-preview.html').write_text(preview.replace('/*PACKAGES*/',packages).replace('/*DIAGNOSTICS*/',diagnostics).replace('/*VERSION*/',version))
+remote=Path('root/www/luci-static/resources/x28-manager/remote.js').read_text()
+(out/'X28-5G-Manager-preview.html').write_text(preview.replace('/*REMOTE*/',remote).replace('/*PACKAGES*/',packages).replace('/*DIAGNOSTICS*/',diagnostics).replace('/*VERSION*/',version))

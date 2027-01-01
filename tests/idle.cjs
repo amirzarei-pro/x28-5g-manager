@@ -17,7 +17,7 @@ const {chromium}=require('playwright-core'),assert=require('assert').strict;
    await step(60);const hidden=sample();
    Object.defineProperty(document,'hidden',{value:false});
    await Promise.all([tick(),tick(),tick()]);
-   return {minute,idle,hidden,wake:sample(),delay,checks:demoInstall.checks,resourceSamples,ipChecks};
+   return {minute,idle,hidden,wake:sample(),delay,checks:demoInstall.checks,resourceSamples,ipChecks,remoteReads};
   });
   assert.equal(stats.delay,3000);
   assert.deepEqual(stats.minute,[20,20]);
@@ -26,6 +26,7 @@ const {chromium}=require('playwright-core'),assert=require('assert').strict;
   assert.deepEqual(stats.wake,[61,61]);
   assert.equal(stats.checks,1);
   assert.equal(stats.ipChecks,1);
+  assert.equal(stats.remoteReads,0);
   assert.equal(stats.resourceSamples,0);
   console.log('simulated poll counts',stats);
  }finally{await browser.close()}

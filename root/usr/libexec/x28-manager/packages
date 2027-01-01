@@ -258,11 +258,29 @@ local function upgradeEngine(p,engine)
 end
 local function install(p,engine)
  local update=not engine and arg[1]=='install_update'
+ local remote=arg[1]=='install_remote'
  local problem=blocked(update)
  if problem then return problem end
  if arg[1]=='engine_check' then return checkEngines() end
  if arg[1]=='update_engine' then return upgradeEngine(p,engine) end
- if update then
+ if remote then
+  local version=installed()
+  if not version then return err('version') end
+  if not space('/tmp',6*1024*1024) or not space('/usr/libexec',10*1024*1024) then return err('storage') end
+  local release,detail=latest(repo,12,131072)
+  if not release then return detail end
+  local tag='v'..version:match('^(.+)%-')
+  if release.tag_name~=tag then return err('changed') end
+  local name='x28-remote_'..version..'_aarch64_generic.ipk'
+  local digest
+  for _,a in ipairs(release.assets) do
+   if type(a)=='table' and a.name==name and a.state=='uploaded' and type(a.digest)=='string' then
+    digest=a.digest:match('^sha256:([0-9a-f]+)$')
+   end
+  end
+  if not digest or #digest~=64 then return err('download','digest') end
+  problem=download('https://github.com/'..repo..'/releases/download/'..tag..'/'..name,ipk,digest,5*1024*1024)
+ elseif update then
   -- Bind the confirmation to the exact release, even if the latest tag moved.
   local release=check()
   if release.error then return release end
@@ -286,7 +304,9 @@ local function install(p,engine)
  if not radio or not vpn then return err('busy') end
  problem=blocked(update)
  if problem then return problem end
- if update then
+ if remote then
+  if os.execute('opkg install '..ipk)~=0 or not fs.access('/usr/libexec/x28-manager/remote','x') then return err('opkg') end
+ elseif update then
   if installed()~=p.current then return err('changed') end
   if os.execute('opkg install '..ipk)~=0 or installed()~=p.version then return err('opkg') end
  elseif not fs.access(engine.path,'x') then
@@ -327,7 +347,7 @@ local function start(p,engine)
  save({id=id,running=true})
  writer:writeall(json.stringify({id=id}));writer:close()
  local ok,result=pcall(install,p,engine)
- if arg[1]=='install_update' then os.remove(ipk)
+ if arg[1]=='install_update' or arg[1]=='install_remote' then os.remove(ipk)
  elseif engine==engines.mihomo then
   os.remove(archive)
   os.remove(staged)
@@ -356,6 +376,7 @@ local function main()
   end
   return result
  end
+ if method=='install_remote' then return start({},nil) end
  if method=='install_engine' and engines[p.engine] then return start(p,engines[p.engine]) end
  if method=='engine_check' then return start({},nil) end
  if method=='update_engine' and engines[p.engine] and validVersion(p.current) and validVersion(p.version) then
