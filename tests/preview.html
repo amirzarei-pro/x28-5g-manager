@@ -35,6 +35,7 @@ const demoCores={
 };
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
+let ipChecks=0;
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
  if(method==='diagnostics')return {panel:'/*VERSION*/',openwrt:'23.05.5',kernel:'5.15.167',logread:true,uptime:7581,available_kb:221064,events:[{source:'rpcd',code:'timeout',count:2,time:'14:23:10'}]};
  if(method==='access')return {access:true};
@@ -81,7 +82,10 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
   if(d.action==='operators')return {scanning:true};
   return structuredClone(upState);
  }
- if(method==='egress')return {sim:'192.0.2.15',vpn:vpnState.enabled?'203.0.113.91':'',enabled:vpnState.enabled};
+ if(method==='egress'){
+  ipChecks++;
+  return {sim:'192.0.2.15',sim_provider:'ipmyp',vpn:vpnState.enabled?'203.0.113.91':'',vpn_provider:vpnState.enabled?'cloudflare':'',enabled:vpnState.enabled};
+ }
  if(method==='vpn_status')return vpnState.engines.wg_multi?structuredClone(vpnState):{error:'missing',passwall:true,engines:structuredClone(vpnState.engines)};
  if(method==='vpn'){
   if(['subscribe','sync','unsubscribe'].includes(arg)){

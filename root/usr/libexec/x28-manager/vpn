@@ -131,13 +131,14 @@ local function change(c,p,on)
 end
 local function main()
  local c=uci.cursor()
+ -- Direct IP discovery is available even without an installed VPN engine.
+ if arg[1]=='egress' then return dofile('/usr/libexec/x28-manager/egress.lua')(c,running) end
  if not fs.access(init) or not c:get(cfg,g) or not fs.access(profiles.engines.wg_multi,'x') then
   if arg[1]=='vpn_status' then
    return {error='missing',engines=profiles.available(),passwall=fs.access(init) and c:get(cfg,g)~=nil or false}
   end
   return err('missing')
  end
- if arg[1]=='egress' then return dofile('/usr/libexec/x28-manager/egress.lua')(c,running) end
  if arg[1]=='vpn_status' then return status(c) end
  if arg[1]~='vpn' then return err('input') end
  local p=json.parse(io.read(61440) or '')

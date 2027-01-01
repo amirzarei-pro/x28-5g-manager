@@ -287,7 +287,9 @@ return view.extend({
  function pill(label,cls){
   const b=button(exits,'',async()=>{
    if(!value.getClientRects().length){
-    const ips=[sim,tunnelIP].filter(p=>!p.b.hidden).map(p=>p.source.textContent+'   ⁦'+p.value.textContent+'⁩');
+    const ips=[sim,tunnelIP].filter(p=>!p.b.hidden).map(p=>
+     '\u2068'+p.source.textContent+'\u2069   \u2066'+p.value.textContent+'\u2069'+(p.provider?'  ·  \u2067'+p.provider+'\u2069':''));
+    if(tunnelIP.b.classList.contains('same'))ips.push('هر دو مسیر یک IP دارند. قوانین مسیر را بررسی کنید.');
     if(!await ask('آدرس‌های IP عمومی',fresh.textContent,'بررسی دوباره',{detail:ips.join('\n'),info:true}))return;
    }
    checkIP();
@@ -295,8 +297,8 @@ return view.extend({
   const source=add(b,'span','source-label',label);
   if(cls==='simip')add(b,'span','compact-ip','IP');
   const value=add(b,'b','num','…');value.setAttribute('aria-live','polite');
-  b.title='بررسی دوبارهٔ IP عمومی با Cloudflare';
-  return {b,value,source};
+  b.title='بررسی IP عمومی با Cloudflare و در صورت نیاز IPMYP ایران';
+  return {b,value,source,provider:''};
  }
  const srcNames={sim:'سیم‌کارت',wire:'کابل',wifi:'وای‌فای',none:'بدون مسیر'};
  const sim=pill('سیم‌کارت','simip'),tunnelIP=pill('VPN','tunnelip');
@@ -317,8 +319,13 @@ return view.extend({
   tunnelIP.value.textContent=data.vpn||'نامشخص';
   const same=!!data.vpn&&data.vpn===data.sim;
   tunnelIP.b.classList.toggle('same',same);
-  tunnelIP.b.title=same?'هر دو مسیر یک IP دارند. قوانین مسیر را بررسی کنید.':'IP مسیر VPN • بررسی دوباره با Cloudflare';
-  for(const p of [sim,tunnelIP])p.b.setAttribute('aria-label','آدرس IP '+p.source.textContent+' '+p.value.textContent);
+  for(const [p,id] of [[sim,data.sim_provider],[tunnelIP,data.vpn_provider]]){
+   p.provider=id==='cloudflare'?'Cloudflare':id==='ipmyp'?'IPMYP ایران':'';
+   const provider=p.provider?' • منبع تشخیص '+p.provider:'';
+   const warning=p===tunnelIP&&same?'هر دو مسیر یک IP دارند. قوانین مسیر را بررسی کنید. ':'';
+   p.b.title=warning+'بررسی دوبارهٔ IP عمومی'+(provider||' با Cloudflare و در صورت نیاز IPMYP ایران');
+   p.b.setAttribute('aria-label','آدرس IP '+p.source.textContent+' '+p.value.textContent+provider);
+  }
   sim.b.disabled=tunnelIP.b.disabled=false;
  }
  checkIP();

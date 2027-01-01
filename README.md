@@ -6,7 +6,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 پنل فارسی مدیریت مودم ZLT X28 در محیط LuCI. وضعیت سیگنال، منبع اینترنت، مصرف منابع و مسیر VPN دستگاه‌ها را در یک صفحه ببینید. پنل دو تم روشن و تیره دارد و انتخاب شما را در همان مرورگر نگه می‌دارد.
 
-**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.19.0/luci-app-x28-manager_0.19.0-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.19.0/x28-manager-v0.19.0-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
+**[دانلود مستقیم فایل نصب IPK](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.20.0/luci-app-x28-manager_0.20.0-1_aarch64_generic.ipk)** · [بستهٔ آفلاین ZIP](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.20.0/x28-manager-v0.20.0-offline.zip) · [راهنمای نصب فارسی](docs/INSTALL-fa.md) · [همهٔ انتشارها](https://github.com/amirzarei-pro/x28-5g-manager/releases)
 
 از نسخهٔ `0.15.0-1`، مودم هنگام باز شدن پنل آخرین انتشار پایدار را از GitHub بررسی می‌کند. برای نصب نسخهٔ جدید یا هسته‌های مورد نیاز VPN، تأیید شما در پنل لازم است. [راهنمای به‌روزرسانی و نصب هسته‌ها](docs/INSTALL-fa.md#بهروزرسانی-از-داخل-پنل)
 
@@ -30,11 +30,11 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 ۱. به مودم وصل شوید، وارد LuCI شوید و از تنظیمات نسخهٔ پشتیبان بگیرید. فایل **IPK** را از لینک بالا دریافت کنید. اگر ZIP گرفته‌اید، ابتدا آن را روی کامپیوتر باز کنید. گزینهٔ «Source code» برای توسعه‌دهندگان است.
 
-۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.19.0-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
+۲. در **System → Software → Upload Package** فایل `luci-app-x28-manager_0.20.0-1_aarch64_generic.ipk` را انتخاب و نصب را تأیید کنید. اگر خطای وابستگی یا معماری دیدید، نصب را اجبار نکنید.
 
 ۳. یک بار از LuCI خارج شوید و دوباره وارد شوید. **Network → 5G Manager** را باز کنید. برای خواندن وضعیت لازم نیست تغییری اعمال کنید.
 
-[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.19.0/X28-5G-Manager-preview.html)
+[نصب با SSH، بررسی SHA-256، ارتقا و حذف](docs/INSTALL-fa.md) · [راهنمای امکانات و محدودیت‌ها](docs/GUIDE-fa.md) · [دانلود پیش‌نمایش HTML](https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v0.20.0/X28-5G-Manager-preview.html)
 
 </div>
 
@@ -66,7 +66,7 @@ Persian LuCI dashboard for the ZLT X28 running [community OpenWrt v1.4.0](https:
 
 - کنترل SA، NSA و USSD آزمایشی است. دسترسی به بعضی گزینه‌ها به کتابخانهٔ مودم، اپراتور و پوشش بستگی دارد. اسکن اپراتور و تغییر شبکه ممکن است اینترنت را قطع کنند. آزمون خودکار در بخش پیشرفته می‌تواند ترافیک زیادی مصرف کند و رومینگ را روشن کند.
 - امکانات VPN از PassWall 2 و Xray فرمور استفاده می‌کنند. برخی پروفایل‌ها به OpenVPN، OpenConnect یا Mihomo نیاز دارند. موتورهای جانبی، فرمور، فایل‌های اختصاصی سازنده و کانفیگ شخصی در این انتشار نیستند.
-- برای نمایش IP عمومی، مودم هنگام باز کردن صفحه یا بررسی مجدد مسیرها به سرویس Cloudflare درخواست می‌فرستد. تست سرعت فقط با دکمهٔ شروع به Cloudflare، MyIPSpeed یا LibreSpeed وصل می‌شود. گزینهٔ خودکار زمان پاسخ Cloudflare و MyIPSpeed را مقایسه می‌کند. لینک اشتراک و اطلاعات اتصال روی مودم حساس‌اند. دسترسی مدیریتی را به شبکهٔ مورد اعتماد محدود کنید.
+- برای نمایش IP عمومی، مودم هنگام باز کردن صفحه یا بررسی مجدد مسیرها ابتدا Cloudflare را بررسی می‌کند. فقط اگر یک مسیر پاسخ معتبر نگیرد، همان مسیر از [IPMYP ایران](https://ipmyp.ir/) استفاده می‌کند. هر سرویس IP خروجی درخواستی را که دریافت می‌کند می‌بیند. تست سرعت فقط با دکمهٔ شروع به Cloudflare، MyIPSpeed یا LibreSpeed وصل می‌شود. گزینهٔ خودکار زمان پاسخ Cloudflare و MyIPSpeed را مقایسه می‌کند. لینک اشتراک و اطلاعات اتصال روی مودم حساس‌اند. دسترسی مدیریتی را به شبکهٔ مورد اعتماد محدود کنید.
 - هنگام [گزارش مشکل](https://github.com/amirzarei-pro/x28-5g-manager/issues)، مدل، نسخهٔ فرمور و مراحل بازتولید را بنویسید. رمز، کلید، لینک خصوصی، شمارهٔ سیم‌کارت، شناسه‌های دستگاه و فایل پشتیبان را منتشر نکنید.
 
 ## سازندگان و مجوز
