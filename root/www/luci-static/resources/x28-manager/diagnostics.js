@@ -6,7 +6,7 @@
 // exception messages, URLs, stack text or modem log lines.
 const storageKey='x28.manager.errors';
 const methods=new Set(('status signal trial keep undo tune speed egress vpn vpn_status ussd uplink uplink_status '+
- 'update_check install_update install_engine install_status sms_list sms_send panel messages resources packages').split(' '));
+ 'update_check install_update install_engine engine_check update_engine install_status sms_list sms_send panel messages resources packages').split(' '));
 const codes=new Set(('failed transport load backend unavailable unsupported conflict apply verify restore watch tune timeout '+
  'busy changed restart missing engine modules pending resources route scan overlap download checksum opkg storage feeds '+
  'fetch cert http limit version session expired rejected invalid input profile link format parse '+

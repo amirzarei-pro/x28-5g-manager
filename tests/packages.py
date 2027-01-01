@@ -16,7 +16,7 @@ def parse(s):
 
 
 g.parse = parse
-g.encode = lambda result: json.dumps(dict(result))
+g.encode = lambda result: json.dumps(dict(result), default=dict)
 g.profileSource = (src / 'profiles.lua').read_text()
 g.faultSource = (src / 'fault.lua').read_text()
 lua.execute("""
@@ -31,6 +31,7 @@ end
 package.loaded['nixio.fs']={
  mkdir=noop,lstat=function(path)
   if path=='/tmp/x28-install' then return {type='dir',uid=0,modestr='rwx------'} end
+  if path=='/usr/libexec/x28-mihomo' and files[path] then return {type='reg',uid=0,modestr='rwxr-xr-x'} end
   return files[path]
  end,
  stat=function(path)return files[path] and #files[path]end,
@@ -64,6 +65,11 @@ actual_hash = digest
 failure = ''
 executables = {'xray-core': '/usr/bin/xray', 'openconnect': '/usr/sbin/openconnect',
                'openvpn-openssl': '/usr/sbin/openvpn'}
+packages = {'xray-core': '1.9.0-1', 'openvpn-openssl': '2.6.8-1', 'openconnect': '9.12-1'}
+available = {'xray-core': '1.10.0-1', 'openvpn-openssl': '2.6.8-2'}
+mversion, staged_version = '1.19.35', '1.19.36'
+meta = {'tag_name': 'v'+staged_version, 'draft': False, 'prerelease': False,
+        'assets': [dict(asset, name='mihomo-linux-arm64-v1.19.36.gz', size=22864950)]}
 
 
 def capture(cmd):
@@ -71,6 +77,18 @@ def capture(cmd):
         return f'Package: luci-app-x28-manager\nVersion: {current}\nStatus: install user installed\nArchitecture: aarch64_generic\n'
     if cmd.startswith('sha256sum '):
         return actual_hash
+    if cmd.startswith('opkg status '):
+        name = cmd.split()[2]
+        if name not in packages:
+            return ''
+        return f'Package: {name}\nVersion: {packages[name]}\nStatus: install user installed\n'
+    if cmd.startswith('opkg list-upgradable'):
+        return ''.join(f'{k} - {packages[k]} - {v}\n' for k,v in available.items() if packages[k]!=v)+'x28-end\n'
+    if cmd.startswith('timeout 5 '):
+        version = staged_version if '.new' in cmd else mversion
+        return 'Mihomo Meta v'+version+' linux arm64 with go1.26'
+    if 'api.github.com/repos/MetaCubeX/mihomo/releases/latest' in cmd:
+        return json.dumps(meta)
     assert 'https://api.github.com/repos/amirzarei-pro/x28-5g-manager/releases/latest' in cmd
     return json.dumps(release)
 
@@ -84,6 +102,9 @@ def execute(cmd):
         current = target
     elif cmd.startswith('opkg install '):
         files[executables[cmd.split()[-1]]] = 'binary'
+    elif cmd.startswith('opkg upgrade '):
+        name = cmd.split()[-1]
+        packages[name] = available[name]
     elif cmd.startswith('gzip -dc '):
         files['/usr/libexec/.x28-mihomo.new'] = 'binary'
     else:
@@ -100,7 +121,7 @@ def call(method, **params):
     files['reply'] = None
     lua.execute(script)
     reply = json.loads(files['reply'] or g.output)
-    if method in ('install_engine', 'install_update') and reply.get('id'):
+    if method in ('install_engine', 'install_update', 'update_engine', 'engine_check') and reply.get('id'):
         return call('install_status', id=reply['id'])
     return reply
 
@@ -157,3 +178,60 @@ actual_hash = '8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925'
 assert call('install_engine', engine='mihomo')['ok']
 assert files['/usr/libexec/x28-mihomo'] == 'binary'
 print('Version, asset, digest, locks, update and VPN installation checks passed')
+
+commands.clear()
+result = call('engine_check')['engines']
+assert commands == ['opkg update']
+assert result['xray'] == dict(current='1.9.0-1', version='1.10.0-1', package='xray-core')
+assert result['openconnect'] == dict(current='9.12-1', package='openconnect')
+assert result['mihomo']['digest']==digest
+assert call('update_engine',engine='xray;reboot',**result['xray'])['error']=='input'
+assert call('update_engine',engine='xray',**dict(result['xray'],package='busybox'))['error']=='changed'
+assert call('update_engine',engine='xray',**dict(result['xray'],version='1.8.0-1'))['error']=='changed'
+assert call('update_engine',engine='xray',**dict(result['xray'],version='1;reboot'))['error']=='input'
+available['xray-core']='1.10.1-1'
+assert call('update_engine',engine='xray',**result['xray'])['error']=='changed'
+available['xray-core']='1.10.0-1'
+assert commands==['opkg update']
+assert call('update_engine',engine='xray',**result['xray'])['ok']
+assert commands[-1]=='opkg upgrade xray-core'
+assert call('update_engine',engine='xray',**result['xray'])['error']=='changed'
+failure='opkg update'
+partial=call('engine_check')['engines']
+assert partial['openvpn']['error']=='feeds' and partial['mihomo']['version']==staged_version
+failure='opkg upgrade'
+assert call('update_engine',engine='openvpn',**result['openvpn'])['error']=='opkg'
+failure=''
+assert call('update_engine',engine='openvpn',**result['openvpn'])['ok']
+assert packages['openconnect']=='9.12-1'
+available['openconnect']='9.12-2'
+candidate=call('engine_check')['engines']['openconnect']
+files['/etc/x28-manager.pending']='trial'
+assert call('update_engine',engine='openconnect',**candidate)['error']=='busy'
+files['/etc/x28-manager.pending']=None
+assert call('update_engine',engine='openconnect',**candidate)['ok']
+assert commands[-1]=='opkg upgrade openconnect'
+del available['openconnect']
+del packages['openconnect']
+assert call('engine_check')['engines']['openconnect']['error']=='unmanaged'
+for key,value in [('draft',True), ('prerelease',True), ('tag_name','v1.19.36-rc1')]:
+    old=meta[key]
+    meta[key]=value
+    assert call('engine_check')['engines']['mihomo']['error']=='download'
+    meta[key]=old
+path='/usr/libexec/x28-mihomo'
+files[path]='previous'
+def upgrade_mihomo(**changes):
+    return call('update_engine',engine='mihomo',**dict(result['mihomo'],**changes))
+assert upgrade_mihomo(digest='b'*64)['error']=='changed'
+assert upgrade_mihomo()['error']=='checksum'
+actual_hash=digest
+staged_version='1.20.0'
+assert upgrade_mihomo()['error']=='verify'
+assert files[path]=='previous' and not files['/usr/libexec/.x28-mihomo.new']
+staged_version='1.19.36'
+assert upgrade_mihomo()['ok'] and files[path]=='binary'
+mversion='1.19.37'
+assert 'version' not in call('engine_check')['engines']['mihomo']
+assert upgrade_mihomo(current=mversion)['error']=='changed'
+print('Scoped engine checks, feed failures, changing candidates, verified ARM64 replacement and no downgrade passed')

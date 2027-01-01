@@ -251,7 +251,12 @@ return baseclass.extend({
   const coreHead=add(cores,'summary');
   add(coreHead,'strong','','هسته‌های VPN');
   const coreCount=add(coreHead,'span','muted');
+  const coreTools=add(cores,'div','rowx core-tools');
+  const coreCheck=button(coreTools,'بررسی به‌روزرسانی هسته‌ها',checkCoreUpdates);
+  const coreStatus=add(coreTools,'span','muted','بررسی دستی مخازن مودم و GitHub، بدون نصب خودکار');
+  coreStatus.setAttribute('role','status');
   const coreList=add(cores,'div','core-list');
+  let versions={},checkingCores=false,availableCores;
   const coreTypes=[
    {id:'xray',name:'Xray',key:'wg_multi',usage:'هستهٔ اصلی مسیریابی'},
    {id:'openvpn',name:'OpenVPN',key:'openvpn',usage:'فایل‌های ‎.ovpn'},
@@ -265,8 +270,34 @@ return baseclass.extend({
    .xm .core-list .installed{color:var(--ok);font-size:13px}
    .xm .core-list .spread{min-height:44px}
    .xm .core-list button,.xm .xchoice button{color:var(--pond);font-size:13px}
+   .xm .core-tools{margin-top:12px}
+   .xm .core-tools .muted{flex:1 1 190px}
+   .xm .core-tools button,.xm .core-list button.core-update{background:var(--tint);border-color:var(--tint);color:var(--pond);font-weight:700}
+   .xm .core-list .core-version{margin-top:8px;font-size:13px;overflow-wrap:anywhere}
+   .xm .core-list .core-update{margin-top:10px;width:100%}
+   .xm .core-list .bad,.xm .core-tools .bad{color:var(--danger)}
   `;
-  async function refreshEngines(){
+  async function checkCoreUpdates(){
+   if(checkingCores||busy)return;
+   checkingCores=true;
+   versions={};
+   showEngines(availableCores);
+   controls();
+   tell(coreStatus,'در حال بررسی نسخه‌های نصب‌شده و منابع به‌روزرسانی…');
+   try{
+    versions=await installer.engineCheck();
+    const entries=Object.values(versions);
+    const count=entries.filter(v=>v.version).length;
+    const failed=entries.some(v=>v.error);
+    tell(coreStatus,(count?count+' به‌روزرسانی موجود است.':failed?'':'نسخهٔ جدیدتری در منابع پیدا نشد.')+
+     (failed?' بررسی برخی هسته‌ها کامل نشد.':''),failed);
+   }catch(e){tell(coreStatus,installer.explain(e.message),true);}
+   finally{checkingCores=false;showEngines(availableCores);controls();}
+  }
+  async function refreshEngines(item,candidate){
+   if(candidate)versions[item.id]={current:candidate.version};
+   else delete versions[item.id];
+   tell(coreStatus,'برای دیدن آخرین نسخه‌ها دوباره بررسی کنید.');
    if(!state)return refresh();
    // Keep the selected server, search and unsaved routing edits.
    const data=await read();
@@ -277,6 +308,7 @@ return baseclass.extend({
    controls();
   }
   function showEngines(s){
+   availableCores=s;
    cores.hidden=!s.engines;
    if(cores.hidden)return;
    coreList.textContent='';
@@ -288,12 +320,25 @@ return baseclass.extend({
      add(row,'span','installed','نصب شده');
      count++;
     }else{
-     const action=button(row,'نصب',()=>installer.engine(item,refreshEngines));
+     const action=button(row,'نصب',()=>installer.engine(item,()=>refreshEngines(item)));
      action.setAttribute('aria-label','نصب '+item.name);
     }
     add(card,'div','muted',item.usage);
+    const v=versions[item.id];
+    if(!s.engines[item.key]||!v)continue;
+    if(v.current){
+     const line=add(card,'div','core-version','نسخهٔ فعلی ');
+     add(line,'span','num',v.current);
+    }
+    if(v.error)add(card,'div','muted bad',installer.explain(v.error));
+    else if(v.version){
+     const action=button(card,'به‌روزرسانی به ',()=>installer.engine(item,()=>refreshEngines(item,v),v),'core-update');
+     add(action,'span','num',v.version);
+     action.setAttribute('aria-label','به‌روزرسانی '+item.name+' به '+v.version);
+    }else add(card,'div','muted','نسخهٔ جدیدتری یافت نشد');
    }
    coreCount.textContent=count+' از '+coreTypes.length+' هسته نصب شده';
+   coreTools.hidden=count===0;
    if(s.error==='missing')cores.open=true;
   }
   cores.hidden=true;
@@ -474,7 +519,8 @@ return baseclass.extend({
    const d=policy();
    badge.textContent=dirty?'ویرایش ذخیره نشده':!state?'':(!d.ir&&!d.geo&&!d.direct&&!d.proxy?'بدون استثنای مقصد':state.enabled?'مسیرهای سفارشی':'مسیرهای ذخیره‌شده');
    renew.disabled=busy;
-   coreList.querySelectorAll('button').forEach(b=>b.disabled=!!(busy||state?.applying||state?.trial));
+   coreCheck.disabled=!!(checkingCores||busy||state?.applying||state?.trial);
+   coreList.querySelectorAll('button').forEach(b=>b.disabled=coreCheck.disabled);
    select.disabled=locked||!select.value;
    finder.disabled=locked;
    single.disabled=multi.disabled=files.disabled=login.disabled=busy;

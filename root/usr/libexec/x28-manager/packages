@@ -13,7 +13,7 @@ local archive=work..'/mihomo.gz'
 local staged='/usr/libexec/.x28-mihomo.new'
 local engines={
  xray={path=profiles.engines.wg_multi,package='xray-core'},
- openvpn={path=profiles.engines.openvpn,package='openvpn-openssl'},
+ openvpn={path=profiles.engines.openvpn,package='openvpn-openssl',alternatives={'openvpn-mbedtls','openvpn-wolfssl'}},
  openconnect={path=profiles.engines.openconnect,package='openconnect'},
  mihomo={path=profiles.engines.tuic,
   url='https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-arm64-v1.19.36.gz',
@@ -89,10 +89,137 @@ local function space(path,bytes)
  local unit=disk.frsize and disk.frsize>0 and disk.frsize or disk.bsize
  return disk.bavail*unit>=bytes
 end
+-- Versions from opkg and GitHub are data. Never use request fields in a command.
+local function validVersion(v)
+ return type(v)=='string' and #v<=80 and v:match('^[%w%._+:~%-]+$')
+end
+local function packageInfo(name)
+ local data=capture('opkg status '..name,16384)
+ local status=data:match('\nStatus: ([^\n]+)\n')
+ local v=data:match('\nVersion: ([^\n]+)\n')
+ if status and status:match(' installed$') and validVersion(v) then
+  return {current=v,package=name,error=status:match('hold') and 'held' or nil}
+ end
+end
+local function mihomoVersion(path)
+ return capture('timeout 5 '..path..' -v',512):match('^Mihomo Meta v?(%d+%.%d+%.%d+) linux arm64 ')
+end
+local function localEngine(engine)
+ if not fs.access(engine.path,'x') then return err('missing') end
+ if engine.package then
+  local info=packageInfo(engine.package)
+  if info then return info end
+  for _,name in ipairs(engine.alternatives or {}) do
+   info=packageInfo(name)
+   if info then return info end
+  end
+  return err('unmanaged')
+ end
+ local file=fs.lstat(engine.path)
+ if not file or file.type~='reg' or file.uid~=0 or not file.modestr
+    or file.modestr:sub(5,5)=='w' or file.modestr:sub(8,8)=='w' then return err('unmanaged') end
+ local v=mihomoVersion(engine.path)
+ if not validVersion(v) then return err('version') end
+ return {current=v}
+end
+local function feedVersions()
+ -- opkg computes version ordering (including epochs and revisions). Detect
+ -- truncated output and failed reads, even when there are no upgrades.
+ local data=capture('opkg list-upgradable && echo x28-end',65536)
+ if not data:match('x28%-end\n$') then return end
+ local result={}
+ for name,old,v in data:gmatch('([^%s]+) %- ([^%s]+) %- ([^%s]+)\n') do
+  if validVersion(v) and v~=old then result[name]={current=old,version=v} end
+ end
+ return result
+end
+local function mihomoRelease()
+ local limit=524288
+ local data=capture(curl..'--max-time 15 --max-filesize '..limit..' https://api.github.com/repos/MetaCubeX/mihomo/releases/latest',limit+1)
+ if #data>limit then return end
+ local ok,r=pcall(json.parse,data)
+ if not ok or type(r)~='table' or r.draft~=false or r.prerelease~=false or
+    type(r.assets)~='table' or type(r.tag_name)~='string' then return end
+ local version=r.tag_name:match('^v(%d+%.%d+%.%d+)$')
+ if not version or #version>32 then return end
+ local name='mihomo-linux-arm64-'..r.tag_name..'.gz'
+ for _,a in ipairs(r.assets) do
+  if type(a)=='table' and a.name==name and a.state=='uploaded' and type(a.digest)=='string' then
+   local digest=a.digest:match('^sha256:([0-9a-f]+)$')
+   if not digest or #digest~=64 or type(a.size)~='number' or a.size<=0 or a.size>32*1024*1024 then return end
+   return {version=version,digest=digest,size=a.size,
+    url='https://github.com/MetaCubeX/mihomo/releases/download/'..r.tag_name..'/'..name}
+  end
+ end
+end
+local function checkEngines()
+ local entries,needFeeds={},false
+ for key,engine in pairs(engines) do
+  if fs.access(engine.path,'x') then
+   local item=localEngine(engine)
+   entries[key]=item
+   if item.package and not item.error then needFeeds=true end
+  end
+ end
+ if needFeeds then
+  local available=os.execute('opkg update')==0 and feedVersions()
+  for _,item in pairs(entries) do
+   if item.package and not item.error then
+    local match=available and available[item.package]
+    if not available then item.error='feeds'
+    elseif match and match.current~=item.current then item.error='changed'
+    elseif match then item.version=match.version end
+   end
+  end
+ end
+ local m=entries.mihomo
+ if m and not m.error then
+  local release=mihomoRelease()
+  if not release then m.error='download'
+  elseif newer(release.version,m.current) then
+   m.version,m.digest,m.size=release.version,release.digest,release.size
+  end
+ end
+ return {ok=true,engines=entries}
+end
+local function upgradeEngine(p,engine)
+ local release
+ if not engine.package then
+  release=mihomoRelease()
+  if not release then return err('download') end
+  if release.version~=p.version or release.digest~=p.digest then return err('changed') end
+  local info=localEngine(engine)
+  if info.current~=p.current or not newer(release.version,info.current) then return err('changed') end
+  if not space('/tmp',release.size+1048576) or not space('/usr/libexec',64*1024*1024) then return err('storage') end
+  local problem=download(release.url,archive,release.digest,release.size)
+  if problem then return problem end
+  if os.execute('gzip -dc '..archive..' > '..staged)~=0 or not fs.chmod(staged,'755') then return err('storage') end
+  if mihomoVersion(staged)~=p.version then return err('verify') end
+ end
+ local radio=lock('/tmp/x28-manager.lock')
+ local vpn=lock('/var/lock/x28-vpn.lock')
+ if not radio or not vpn then return err('busy') end
+ local problem=blocked(false)
+ if problem then return problem end
+ local info=localEngine(engine)
+ if info.error then return info end
+ if info.current~=p.current then return err('changed') end
+ if engine.package then
+  local available=feedVersions()
+  if not available then return err('feeds') end
+  local match=available[info.package]
+  if info.package~=p.package or not match or match.current~=p.current or match.version~=p.version then return err('changed') end
+  if os.execute('opkg upgrade '..info.package)~=0 then return err('opkg') end
+  if localEngine(engine).current~=p.version then return err('verify') end
+ elseif not os.rename(staged,engine.path) then return err('storage') end
+ return {ok=true,version=p.version}
+end
 local function install(p,engine)
- local update=not engine
+ local update=not engine and arg[1]=='install_update'
  local problem=blocked(update)
  if problem then return problem end
+ if arg[1]=='engine_check' then return checkEngines() end
+ if arg[1]=='update_engine' then return upgradeEngine(p,engine) end
  if update then
   -- Bind the confirmation to the exact release, even if the latest tag moved.
   local release=check()
@@ -158,7 +285,7 @@ local function start(p,engine)
  save({id=id,running=true})
  writer:writeall(json.stringify({id=id}));writer:close()
  local ok,result=pcall(install,p,engine)
- if not engine then os.remove(ipk)
+ if arg[1]=='install_update' then os.remove(ipk)
  elseif engine==engines.mihomo then
   os.remove(archive)
   os.remove(staged)
@@ -187,6 +314,10 @@ local function main()
   return result
  end
  if method=='install_engine' and engines[p.engine] then return start(p,engines[p.engine]) end
+ if method=='engine_check' then return start({},nil) end
+ if method=='update_engine' and engines[p.engine] and validVersion(p.current) and validVersion(p.version) then
+  return start(p,engines[p.engine])
+ end
  if method=='install_update' and type(p.version)=='string' and p.version:match('^%d+%.%d+%.%d+%-%d+$')
     and type(p.digest)=='string' and #p.digest==64 and p.digest:match('^[0-9a-f]+$') then
   p.current=installed()

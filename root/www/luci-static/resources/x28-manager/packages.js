@@ -7,6 +7,8 @@ const access=rpc.declare({object:'session',method:'access',params:['scope','obje
 const checkRelease=diagnostics.declare({object:'x28.manager',method:'update_check',nobatch:true,reject:true});
 const update=diagnostics.declare({object:'x28.manager',method:'install_update',params:['version','digest'],reject:true});
 const install=diagnostics.declare({object:'x28.manager',method:'install_engine',params:['engine'],reject:true});
+const checkEngines=diagnostics.declare({object:'x28.manager',method:'engine_check',nobatch:true,reject:true});
+const upgrade=diagnostics.declare({object:'x28.manager',method:'update_engine',params:['engine','current','version','package','digest'],reject:true});
 const status=diagnostics.declare({object:'x28.manager',method:'install_status',params:['id'],nobatch:true,reject:true});
 const messages={
  busy:'مودم مشغول است. ابتدا آزمایش یا تغییر در حال اجرا را تمام کنید.',
@@ -15,10 +17,15 @@ const messages={
  download:'دانلود انجام نشد. اینترنت و ساعت مودم و دسترسی به GitHub را بررسی کنید.',
  checksum:'هش فایل با انتشار مطابقت ندارد. نصب متوقف شد.',
  feeds:'دریافت فهرست بسته‌ها انجام نشد. اینترنت و مخازن نرم‌افزار مودم را بررسی کنید.',
+ access:'برای بررسی و به‌روزرسانی هسته‌ها به دسترسی مدیریت بسته‌ها نیاز دارید.',
+ held:'این بسته روی نسخهٔ فعلی قفل شده است.',
+ unmanaged:'این نصب را نمی‌توان با پنل به‌روزرسانی کرد.',
+ version:'نسخهٔ هسته شناسایی نشد.',
+ missing:'هسته دیگر نصب نیست. وضعیت را تازه کنید.',
  opkg:'نصب تأیید نشد. موجود بودن بسته و وابستگی‌ها و فضای آزاد را در بخش نرم‌افزار LuCI بررسی کنید.',
  storage:'فضای آزاد و امکان نوشتن روی حافظهٔ مودم را بررسی کنید.',
  exists:'یک فایل غیرقابل اجرا در مسیر هسته وجود دارد. مسیر نصب را بررسی کنید.',
- verify:'پس از نصب، فایل اجرایی هسته پیدا نشد.',
+ verify:'فایل اجرایی یا نسخهٔ هسته تأیید نشد. وضعیت نصب را بررسی کنید.',
  failed:'نتیجهٔ نصب مشخص نیست. پیش از تکرار، صفحه را تازه و وضعیت نصب را بررسی کنید.'
 };
 
@@ -34,7 +41,7 @@ async function waitForInstall(start){
   catch(e){if(++failures<8)continue;throw e;}
   if(result?.error)throw Error(result.error);
   if(result?.id!==start.id)throw Error('failed');
-  if(result.ok===true)return;
+  if(result.ok===true)return result;
   if(!result.running)throw Error('failed');
  }
  throw Error('failed');
@@ -67,23 +74,27 @@ return baseclass.extend({
   const accept=button(actions,'',null,'primary');
   const cancel=button(actions,'',()=>dialog.close());
   cancel.autofocus=true;
-  let running=false;
+  let running=false,checking=false;
+  const permitted=method=>writable&&access('ubus','x28.manager',method).then(r=>r?.access===true,()=>false);
   dialog.oncancel=e=>{if(running)e.preventDefault();};
 
-  async function showInstall(release,engine,refresh){
-   const method=release?'install_update':'install_engine';
-   const allowed=writable&&await access('ubus','x28.manager',method).then(r=>r?.access===true,()=>false);
-   if(!root.isConnected||root.querySelector('dialog[open]'))return;
-   title.textContent=release?'به‌روزرسانی جدید پنل در دسترس است':'نصب هستهٔ '+engine.name;
-   versions.hidden=!release;
+  async function showInstall(release,engine,refresh,candidate){
+   const method=release?'install_update':candidate?'update_engine':'install_engine';
+   const allowed=await permitted(method);
+   if(checking||!root.isConnected||root.querySelector('dialog[open]'))return;
+   title.textContent=release?'به‌روزرسانی جدید پنل در دسترس است':(candidate?'به‌روزرسانی ':'نصب هستهٔ ')+engine.name;
+   const change=release||candidate;
+   versions.hidden=!change;
    versions.textContent='';
-   if(release){
-    for(const [label,value] of [['نسخهٔ فعلی',release.current],['نسخهٔ جدید',release.version]]){
+   if(change){
+    for(const [label,value] of [['نسخهٔ فعلی',change.current],['نسخهٔ جدید',change.version]]){
      const row=add(versions,'div','spread');
      add(row,'span','',label);
      add(row,'b','num',value);
     }
-    desc.textContent='بستهٔ پنل از GitHub دریافت می‌شود. تنظیمات ذخیره‌شده، از جمله حالت NR، حفظ می‌شوند. پیش از ارتقا پشتیبان بگیرید.';
+    if(release)desc.textContent='بستهٔ پنل از GitHub دریافت می‌شود. تنظیمات ذخیره‌شده، از جمله حالت NR، حفظ می‌شوند. پیش از ارتقا پشتیبان بگیرید.';
+    else desc.textContent=(engine.id==='mihomo'?'فایل ARM64 از GitHub دریافت و هش آن بررسی می‌شود. حجم دانلود حدود '+Math.ceil(candidate.size/1048576)+' مگابایت است.':
+     'بستهٔ '+candidate.package+' از مخازن مودم به‌روز می‌شود.')+' اتصال VPN ممکن است موقتاً قطع شود. برای استفاده از نسخهٔ جدید ممکن است نیاز به اتصال مجدد باشد.';
    }else{
     desc.textContent=engine.id==='mihomo'?'نسخهٔ 1.19.36 از GitHub دریافت و روی مودم نصب شود؟ حجم دانلود حدود ۲۳ مگابایت است.':
      'هستهٔ '+engine.name+' و وابستگی‌های آن از مخازن نرم‌افزار مودم دریافت و نصب شوند؟';
@@ -91,7 +102,7 @@ return baseclass.extend({
    progress.textContent=allowed?'':'برای نصب به دسترسی مدیریت بسته‌ها نیاز دارید.';
    progress.className='install-progress';
    accept.hidden=!allowed;accept.disabled=false;
-   accept.textContent=release?'همین حالا به‌روزرسانی کن':'تأیید و نصب';
+   accept.textContent=release?'همین حالا به‌روزرسانی کن':candidate?'تأیید و به‌روزرسانی':'تأیید و نصب';
    cancel.textContent=release?'بعداً':'انصراف';
    accept.onclick=async()=>{
     if(!allowed||running)return;
@@ -99,7 +110,8 @@ return baseclass.extend({
     running=accept.disabled=cancel.disabled=true;
     progress.textContent='در حال دریافت و نصب روی مودم…';
     try{
-     const start=await (release?update(release.version,release.digest):install(engine.id));
+     const start=await (release?update(release.version,release.digest):candidate?
+      upgrade(engine.id,candidate.current,candidate.version,candidate.package||'',candidate.digest||''):install(engine.id));
      await waitForInstall(start);
      if(release){
       title.textContent='پنل به‌روز شد';
@@ -112,12 +124,12 @@ return baseclass.extend({
      }else{
       accept.hidden=true;
       desc.textContent='';
-      progress.textContent=engine.name+' نصب شد.';
+      progress.textContent=engine.name+(candidate?' به نسخهٔ \u2066'+candidate.version+'\u2069 به‌روز شد. برای اعمال تغییر، در صورت نیاز VPN را دوباره وصل کنید.':' نصب شد.');
       try{await refresh();}
       catch(e){desc.textContent='برای تازه‌سازی فهرست هسته‌ها، «بررسی وضعیت» را بزنید.';}
      }
     }catch(e){
-     progress.textContent=messages[e.message]||messages.failed;
+     progress.textContent=candidate&&e.message==='changed'?'نسخه تغییر کرده است. دوباره به‌روزرسانی هسته‌ها را بررسی کنید.':messages[e.message]||messages.failed;
      progress.classList.add('bad');
      accept.hidden=true;
     }finally{
@@ -134,7 +146,17 @@ return baseclass.extend({
     const release=await checkRelease().catch(()=>null);
     if(release?.version&&release.digest&&release.current)await showInstall(release);
    },
-   engine:(engine,refresh)=>showInstall(null,engine,refresh)
+   async engineCheck(){
+    if(checking||running||!canInstall())throw Error('busy');
+    checking=true;
+    try{
+     if(!await permitted('engine_check'))throw Error('access');
+     const result=await waitForInstall(await checkEngines());
+     return result.engines||{};
+    }finally{checking=false;}
+   },
+   explain:code=>messages[code]||messages.failed,
+   engine:(engine,refresh,candidate)=>showInstall(null,engine,refresh,candidate)
   };
  }
 });

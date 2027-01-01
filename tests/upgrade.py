@@ -47,7 +47,7 @@ case "$1" in
    sed "s|/tmp/|$ROOT/tmp/|g;s|/etc/|$ROOT/etc/|g" "$hook" > "$ROOT/testhook"
    if [ -s "$ROOT/etc/x28-manager.policy" ]; then
     sh "$ROOT/testhook" remove && exit 42
-    sh "$ROOT/testhook" upgrade 0.18.0-1 && exit 43
+    sh "$ROOT/testhook" upgrade "$TARGET.1" && exit 43
    fi
    sh "$ROOT/testhook" upgrade "$TARGET" || exit 44
    [ "$CASE" != failure ] || exit 45
@@ -75,8 +75,8 @@ esac
     policy.write_text('{"nr":"nsa"}')
     assert run_hook(legacy, 'upgrade', revision) != 0
     assert run_hook(new, 'remove') != 0
-    assert run_hook(new, 'upgrade', '0.18.0-1') == 0
-    assert run_hook(postrm, 'upgrade', '0.18.0-1') == 0
+    assert run_hook(new, 'upgrade', revision+'.1') == 0
+    assert run_hook(postrm, 'upgrade', revision+'.1') == 0
     assert not (root / 'services').exists()
     assert (root / 'tmp/x28-manager.lock').read_bytes() == b'keep'
     for path in ('etc/x28-manager.pending', 'etc/x28-uplink-trial/id',
@@ -86,7 +86,7 @@ esac
             item.mkdir()
         else:
             item.touch()
-        assert run_hook(new, 'upgrade', '0.18.0-1') != 0
+        assert run_hook(new, 'upgrade', revision+'.1') != 0
         item.rmdir() if item.is_dir() else item.unlink()
 
     for case in ('sa', 'nsa', 'prefer', 'none', 'bad', 'failure', 'unknown', 'pending'):

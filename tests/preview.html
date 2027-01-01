@@ -27,6 +27,12 @@ const demoNetworks=[{id:'default_radio_2g',name:'X28 Home',band:'2g'},{id:'defau
 const vpnState={policy:{networks:demoNetworks.map(n=>({...n,route:''}))},feeds:[],clients:[{mac:'02:00:00:00:00:11',name:'Living-Room TV',ip:'192.168.2.111'},{mac:'02:00:00:00:00:12',name:'MacBook',ip:'192.168.2.112'},{mac:'02:00:00:00:00:13',name:'Phone',ip:'192.168.2.113'}],enabled:false,client:true,running:false,selected:'',nodes:[{id:'n1',name:'سرور آزمایشی',protocol:'vless'}]};
 vpnState.engines={wg_multi:true,openvpn:true,openconnect:false,awg:false,tuic:false};
 const demoInstall={checks:0,requests:[],release:null};
+const demoCores={
+ xray:{package:'xray-core',current:'25.3.6-1',version:'25.6.8-1'},
+ openvpn:{package:'openvpn-openssl',current:'2.6.12-1'},
+ openconnect:{package:'openconnect',current:'9.12-1'},
+ mihomo:{current:'1.19.35',version:'1.19.36',digest:'a'.repeat(64),size:22864950}
+};
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
@@ -36,12 +42,22 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
   demoInstall.checks++;
   return demoInstall.release||{current:'/*VERSION*/'};
  }
+ if(method==='engine_check'||method==='update_engine'){
+  demoInstall.requests.push([method,arg,token,label,raw,policy]);
+  return {id:String(demoInstall.requests.length)};
+ }
  if(method==='install_engine'||method==='install_update'){
   demoInstall.requests.push([method,arg,token]);
   return {id:String(demoInstall.requests.length)};
  }
  if(method==='install_status'){
-  const [action,key]=demoInstall.requests[Number(arg)-1];
+  const [action,key,old,next]=demoInstall.requests[Number(arg)-1];
+  if(action==='engine_check')return {id:arg,ok:true,engines:structuredClone(demoCores)};
+  if(action==='update_engine'){
+   const item=demoCores[key];
+   if(item.current!==old||item.version!==next)return {id:arg,error:'changed'};
+   item.current=next;delete item.version;
+  }
   if(action==='install_engine'){
    if(key==='mihomo')vpnState.engines.tuic=vpnState.engines.awg=true;
    else vpnState.engines[key==='xray'?'wg_multi':key]=true;
