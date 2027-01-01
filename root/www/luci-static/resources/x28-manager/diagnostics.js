@@ -6,17 +6,17 @@
 // error text, stack traces, RPC inputs, response bodies, addresses or log lines.
 const storageKey='x28.manager.errors';
 const methods=new Set(('status signal trial keep undo tune speed egress vpn vpn_status ussd uplink uplink_status '+
- 'update_check install_update install_engine engine_check update_engine install_remote install_status sms_list sms_send panel messages resources packages remote').split(' '));
+ 'update_check install_update install_engine engine_check update_engine install_remote remove_engine remove_remote install_status sms_list sms_send panel messages resources packages remote').split(' '));
 const codes=new Set(('failed transport load backend unavailable unsupported conflict apply verify restore watch tune timeout '+
  'busy changed restart missing engine modules pending resources route scan overlap download checksum opkg storage feeds '+
  'fetch cert http limit version session expired rejected invalid input profile link format parse held unmanaged exists prepare '+
- 'active experimental name node operator pref reload rules trial access TypeError ReferenceError SyntaxError RangeError URIError Error').split(' '));
+ 'active remove_failed remove_package experimental name node operator pref reload rules trial access TypeError ReferenceError SyntaxError RangeError URIError Error').split(' '));
 const position=/^(?:(?:x28-manager|messages|vpn|uplink|speed|packages|resources|diagnostics)\.js|service|vpn|uplink|speed|packages|(?:profiles|policy|clients|wlan|subscription|model|import|ussd|link|egress|resources|uplink-plan)\.lua):\d{1,4}(?::\d{1,4})?$/;
 const stages=new Set(('dns connect partial http write timeout tls redirect cert empty send receive limit ca_store curl_missing curl_result curl '+
  'installed json release tag asset digest ubus_connect wan_status wan_config radio_status rpc_http rpc_ubus rpc_json rpc_frame '+
  'rpc_session rpc_timeout rpc_abort rpc_network rpc_error rpc_empty').split(' '));
 const engines=new Set(['xray','mihomo','openvpn','openconnect']);
-const jobs=new Set(['install_engine','install_update','update_engine','engine_check','install_remote']);
+const jobs=new Set(['install_engine','install_update','update_engine','engine_check','install_remote','remove_engine','remove_remote']);
 const milestones=new Set(['start','dns','tcp','tls','first_byte']);
 const read=rpc.declare({object:'x28.manager',method:'diagnostics',reject:true,nobatch:true});
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;

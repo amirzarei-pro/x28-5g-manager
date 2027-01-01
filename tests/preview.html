@@ -58,7 +58,7 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
   demoInstall.requests.push([method,arg,token,label,raw,policy]);
   return {id:String(demoInstall.requests.length)};
  }
- if(method==='install_engine'||method==='install_update'){
+ if(['install_engine','install_update','install_remote','remove_engine','remove_remote'].includes(method)){
   demoInstall.requests.push([method,arg,token]);
   return {id:String(demoInstall.requests.length)};
  }
@@ -70,9 +70,14 @@ const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
    if(item.current!==old||item.version!==next)return {id:arg,error:'changed'};
    item.current=next;delete item.version;
   }
-  if(action==='install_engine'){
-   if(key==='mihomo')vpnState.engines.tuic=vpnState.engines.awg=true;
-   else vpnState.engines[key==='xray'?'wg_multi':key]=true;
+  if(action==='remove_remote'||action==='install_remote'){
+   remoteDemo={installed:action==='install_remote',active:false,address:'203.0.113.27',events:[]};
+  }
+  if(action==='install_engine'||action==='remove_engine'){
+   const install=action==='install_engine';
+   if(!install&&vpnState.enabled&&key==='xray')return {id:arg,error:'active'};
+   if(key==='mihomo')vpnState.engines.tuic=vpnState.engines.awg=install;
+   else vpnState.engines[key==='xray'?'wg_multi':key]=install;
   }
   return {id:arg,ok:true};
  }

@@ -8,6 +8,8 @@ const checkRelease=diagnostics.declare({object:'x28.manager',method:'update_chec
 const update=diagnostics.declare({object:'x28.manager',method:'install_update',params:['version','digest'],reject:true});
 const install=diagnostics.declare({object:'x28.manager',method:'install_engine',params:['engine'],reject:true});
 const installRemote=diagnostics.declare({object:'x28.manager',method:'install_remote',reject:true});
+const removeEngine=diagnostics.declare({object:'x28.manager',method:'remove_engine',params:['engine'],reject:true});
+const removeRemote=diagnostics.declare({object:'x28.manager',method:'remove_remote',reject:true});
 const checkEngines=diagnostics.declare({object:'x28.manager',method:'engine_check',nobatch:true,reject:true});
 const upgrade=diagnostics.declare({object:'x28.manager',method:'update_engine',params:['engine','current','version','package','digest'],reject:true});
 const status=diagnostics.declare({object:'x28.manager',method:'install_status',params:['id'],nobatch:true,reject:true});
@@ -18,11 +20,14 @@ const messages={
  download:'دانلود انجام نشد. اینترنت و ساعت مودم و دسترسی به GitHub را بررسی کنید.',
  checksum:'هش فایل با انتشار مطابقت ندارد. نصب متوقف شد.',
  feeds:'دریافت فهرست بسته‌ها انجام نشد. اینترنت و مخازن نرم‌افزار مودم را بررسی کنید.',
- access:'برای بررسی و به‌روزرسانی هسته‌ها به دسترسی مدیریت بسته‌ها نیاز دارید.',
+ access:'مجوز لازم برای این عملیات را ندارید. با حساب مدیر وارد شوید.',
+ active:'این هسته در حال استفاده است. ابتدا اتصال یا سرویس وابسته به آن را متوقف کنید.',
+ remove_package:'مدیر بسته حذف را نپذیرفت. وابستگی سایر برنامه‌ها و وضعیت بسته را در بخش نرم‌افزار LuCI بررسی کنید.',
+ remove_failed:'حذف کامل تأیید نشد. پیش از تلاش دوباره، وضعیت را تازه و بسته را در LuCI بررسی کنید.',
  held:'این بسته روی نسخهٔ فعلی قفل شده است.',
- unmanaged:'این نصب را نمی‌توان با پنل به‌روزرسانی کرد.',
+ unmanaged:'پنل نتوانست مالکیت فایل را تأیید کند. بسته را در بخش نرم‌افزار LuCI بررسی کنید.',
  version:'نسخهٔ هسته شناسایی نشد.',
- missing:'هسته دیگر نصب نیست. وضعیت را تازه کنید.',
+ missing:'این مورد دیگر نصب نیست. وضعیت را تازه کنید.',
  opkg:'نصب تأیید نشد. موجود بودن بسته و وابستگی‌ها و فضای آزاد را در بخش نرم‌افزار LuCI بررسی کنید.',
  storage:'فضای آزاد و امکان نوشتن روی حافظهٔ مودم را بررسی کنید.',
  exists:'یک فایل غیرقابل اجرا در مسیر هسته وجود دارد. مسیر نصب را بررسی کنید.',
@@ -82,7 +87,7 @@ return baseclass.extend({
   async function showInstall(release,engine,refresh,candidate){
    const method=release?'install_update':candidate?'update_engine':'install_engine';
    const allowed=await permitted(method);
-   if(checking||!root.isConnected||root.querySelector('dialog[open]'))return;
+   if(checking||running||!root.isConnected||root.querySelector('dialog[open]'))return;
    title.textContent=release?'به‌روزرسانی جدید پنل در دسترس است':(candidate?'به‌روزرسانی ':'نصب هستهٔ ')+engine.name;
    const change=release||candidate;
    versions.hidden=!change;
@@ -141,16 +146,20 @@ return baseclass.extend({
    };
    dialog.showModal();
   }
+  async function manage(method,execute){
+   if(running||checking||!canInstall())throw Error('busy');
+   running=true;
+   try{
+    if(!await permitted(method))throw Error('access');
+    await waitForInstall(await execute());
+   }finally{running=false;}
+  }
   return {
    busy:()=>running,
-   async remote(){
-    if(running||checking||!canInstall())throw Error('busy');
-    running=true;
-    try{
-     if(!await permitted('install_remote'))throw Error('access');
-     await waitForInstall(await installRemote());
-    }finally{running=false;}
-   },
+   remote:()=>manage('install_remote',installRemote),
+   removeRemote:()=>manage('remove_remote',removeRemote),
+   removeEngine:id=>manage('remove_engine',()=>removeEngine(id)),
+   removalError:code=>code==='failed'||!messages[code]?messages.remove_failed:messages[code],
    async check(){
     const release=await checkRelease().catch(()=>null);
     if(release?.version&&release.digest&&release.current)await showInstall(release);

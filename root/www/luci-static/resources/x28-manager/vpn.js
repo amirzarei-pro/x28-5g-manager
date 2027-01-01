@@ -275,6 +275,7 @@ return baseclass.extend({
    .xm .core-tools button,.xm .core-list button.core-update{background:var(--tint);border-color:var(--tint);color:var(--pond);font-weight:700}
    .xm .core-list .core-version{margin-top:8px;font-size:13px;overflow-wrap:anywhere}
    .xm .core-list .core-update{margin-top:10px;width:100%}
+   .xm .core-list button.core-remove{color:var(--danger);margin-top:10px;width:100%}
    .xm .core-list .bad,.xm .core-tools .bad{color:var(--danger)}
   `;
   async function checkCoreUpdates(){
@@ -307,6 +308,30 @@ return baseclass.extend({
    routeInfo();
    controls();
   }
+  async function removeCore(item){
+   if(checkingCores||busy||!canWrite())return;
+   const impact={
+    xray:'تا نصب دوبارهٔ Xray، اتصال و مدیریت VPN در پنل در دسترس نیست.',
+    mihomo:'اتصال‌های TUIC و AmneziaWG هر دو به این هسته نیاز دارند.',
+    openvpn:'برای اتصال با فایل‌های ‎.ovpn باید هسته را دوباره نصب کنید.',
+    openconnect:'برای اتصال Cisco AnyConnect باید هسته را دوباره نصب کنید.'
+   };
+   if(!await ask('حذف هستهٔ '+item.name,impact[item.id]+
+    ' سرورها و تنظیمات ذخیره‌شدهٔ پنل باقی می‌مانند. برنامه‌های دیگر هم ممکن است به این هسته نیاز داشته باشند.',
+    'تأیید و حذف',{destructive:true}))return;
+   if(busy||checkingCores||!canWrite())return;
+   checkingCores=host.inert=true;
+   controls();
+   tell(coreStatus,'در حال حذف '+item.name+'…');
+   try{
+    await installer.removeEngine(item.id);
+    try{
+     await refreshEngines(item);
+     tell(coreStatus,item.name+' حذف شد. برای استفادهٔ دوباره «نصب» را بزنید.');
+    }catch(e){tell(coreStatus,'هسته حذف شد. برای تازه‌سازی فهرست، «بررسی وضعیت» را بزنید.');}
+   }catch(e){tell(coreStatus,installer.removalError(e.message),true);}
+   finally{checkingCores=host.inert=false;controls();}
+  }
   function showEngines(s){
    availableCores=s;
    cores.hidden=!s.engines;
@@ -324,6 +349,10 @@ return baseclass.extend({
      action.setAttribute('aria-label','نصب '+item.name);
     }
     add(card,'div','muted',item.usage);
+    if(s.engines[item.key]){
+     const remove=button(card,'حذف هسته',()=>removeCore(item),'core-remove');
+     remove.setAttribute('aria-label','حذف '+item.name);
+    }
     const v=versions[item.id];
     if(!s.engines[item.key]||!v)continue;
     if(v.current){
@@ -338,7 +367,7 @@ return baseclass.extend({
     }else add(card,'div','muted','نسخهٔ جدیدتری یافت نشد');
    }
    coreCount.textContent=count+' از '+coreTypes.length+' هسته نصب شده';
-   coreTools.hidden=count===0;
+   coreCheck.hidden=count===0;
    if(s.error==='missing')cores.open=true;
   }
   cores.hidden=true;
@@ -520,7 +549,7 @@ return baseclass.extend({
    badge.textContent=dirty?'ویرایش ذخیره نشده':!state?'':(!d.ir&&!d.geo&&!d.direct&&!d.proxy?'بدون استثنای مقصد':state.enabled?'مسیرهای سفارشی':'مسیرهای ذخیره‌شده');
    renew.disabled=busy;
    coreCheck.disabled=!!(checkingCores||busy||state?.applying||state?.trial);
-   coreList.querySelectorAll('button').forEach(b=>b.disabled=coreCheck.disabled);
+   coreList.querySelectorAll('button').forEach(b=>b.disabled=coreCheck.disabled||b.classList.contains('core-remove')&&!canWrite());
    select.disabled=locked||!select.value;
    finder.disabled=locked;
    single.disabled=multi.disabled=files.disabled=login.disabled=busy;

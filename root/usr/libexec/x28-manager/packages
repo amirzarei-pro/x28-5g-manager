@@ -256,6 +256,61 @@ local function upgradeEngine(p,engine)
  elseif not os.rename(staged,engine.path) then return err('storage') end
  return {ok=true,version=p.version}
 end
+-- Only inspect routes and processes on a removal request. A selected helper may
+-- be restarting, and programs outside PassWall can use the same executable.
+local function engineInUse(engine)
+ local c=require('uci').cursor()
+ if c:get('passwall2','@global[0]','enabled')=='1' then
+  if engine==engines.xray then return true end
+  for _,node in ipairs(profiles.active(c,dofile('/usr/libexec/x28-manager/policy.lua'))) do
+   if profiles.engines[node.xm_kind]==engine.path then return true end
+  end
+ end
+ local target=fs.stat(engine.path)
+ if not target then return true end
+ for exe in fs.glob('/proc/[0-9]*/exe') do
+  local path=fs.readlink(exe)
+  if path==engine.path or path==engine.path..' (deleted)' then return true end
+  if path then
+   local file=fs.stat(exe)
+   if file and file.ino and file.ino==target.ino and file.dev==target.dev then return true end
+  end
+ end
+ return false
+end
+local function removeComponent(engine)
+ local radio=lock('/tmp/x28-manager.lock')
+ local vpn=lock('/var/lock/x28-vpn.lock')
+ if not radio or not vpn then return err('busy') end
+ local problem=blocked(false)
+ if problem then return problem end
+ local path=engine and engine.path or '/usr/libexec/x28-manager/remote'
+ local info
+ if engine then
+  info=localEngine(engine)
+  if info.error then return info end
+  if engineInUse(engine) then return err('active') end
+  if engine==engines.mihomo then
+   -- localEngine validated the dedicated, root-owned, non-symlink binary.
+   if not os.remove(path) or fs.lstat(path) then return err('remove_failed') end
+   return {ok=true}
+  end
+ else
+  if not fs.lstat(path) then return err('missing') end
+  info=packageInfo('x28-remote')
+  if not info then return err('unmanaged') end
+  if info.error then return info end
+ end
+ -- The package name comes only from the local allowlist. Let opkg enforce
+ -- reverse dependencies and run the remote stop, firewall and account hooks.
+ local files=capture('opkg files '..info.package,65536)
+ if not files:find('\n'..path..'\n',1,true) then return err('unmanaged') end
+ if os.execute('opkg remove '..info.package)~=0 then return err('remove_package') end
+ if packageInfo(info.package) or fs.lstat(path) then return err('remove_failed') end
+ if not engine and (fs.access('/tmp/x28-remote/ready') or fs.access('/etc/x28-remote/settings')
+    or fs.access('/tmp/x28-remote/log')) then return err('remove_failed') end
+ return {ok=true}
+end
 local function install(p,engine)
  local update=not engine and arg[1]=='install_update'
  local remote=arg[1]=='install_remote'
@@ -263,6 +318,7 @@ local function install(p,engine)
  if problem then return problem end
  if arg[1]=='engine_check' then return checkEngines() end
  if arg[1]=='update_engine' then return upgradeEngine(p,engine) end
+ if arg[1]=='remove_engine' or arg[1]=='remove_remote' then return removeComponent(engine) end
  if remote then
   local version=installed()
   if not version then return err('version') end
@@ -348,7 +404,7 @@ local function start(p,engine)
  writer:writeall(json.stringify({id=id}));writer:close()
  local ok,result=pcall(install,p,engine)
  if arg[1]=='install_update' or arg[1]=='install_remote' then os.remove(ipk)
- elseif engine==engines.mihomo then
+ elseif engine==engines.mihomo and arg[1]~='remove_engine' then
   os.remove(archive)
   os.remove(staged)
  end
@@ -376,8 +432,8 @@ local function main()
   end
   return result
  end
- if method=='install_remote' then return start({},nil) end
- if method=='install_engine' and engines[p.engine] then return start(p,engines[p.engine]) end
+ if method=='install_remote' or method=='remove_remote' then return start({},nil) end
+ if (method=='install_engine' or method=='remove_engine') and engines[p.engine] then return start(p,engines[p.engine]) end
  if method=='engine_check' then return start({},nil) end
  if method=='update_engine' and engines[p.engine] and validVersion(p.current) and validVersion(p.version) then
   return start(p,engines[p.engine])

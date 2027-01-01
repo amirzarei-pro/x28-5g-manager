@@ -39,6 +39,7 @@ return baseclass.extend({
    .xm .xm-remote .xr-log{padding:8px 0;border-top:1px solid var(--line);font-size:13px}
    .xm .xm-remote .xr-log b{color:var(--danger)}.xm .xm-remote .xr-log b.ok{color:var(--ok)}
    .xm .xm-remote .xr-toolbar{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+   .xm .xm-remote button.xr-remove{color:var(--danger)}
    @container (max-width:840px){.xm .xm-remote .xr-grid{grid-template-columns:1fr;gap:12px}}
    @container (max-width:480px){.xm .xm-remote .xr-fields{grid-template-columns:1fr}.xm .xm-remote .xr-box{padding:12px}}
   `;
@@ -94,6 +95,22 @@ return baseclass.extend({
    catch(e){notify(installer.explain(e.message),true);return;}
    finally{content.inert=false;running=refreshBtn.disabled=false;}
    await refresh();
+  }
+  async function uninstall(){
+   if(running||!writable||!await ask('حذف افزونهٔ دسترسی از راه دور',
+    'سرویس و نشست‌های راه دور بسته می‌شوند. حساب، تنظیمات، کلیدهای تولیدشده و سابقهٔ ورود افزونه پاک می‌شوند. فایل‌های گواهی عمومی که خودتان گذاشته‌اید باقی می‌مانند.',
+    'تأیید و حذف',{destructive:true,detail:'برای نگه داشتن تنظیمات، به‌جای حذف، دسترسی را غیرفعال کنید.'}))return;
+   running=refreshBtn.disabled=content.inert=true;
+   notify('در حال حذف افزونه…');
+   try{
+    await installer.removeRemote();
+    leave();
+    draw({installed:false});
+    notify('افزونه حذف شد. برای استفادهٔ دوباره آن را نصب و تنظیم کنید.');
+    bar.scrollIntoView({block:'nearest'});
+   }catch(e){notify(installer.removalError(e.message),true);}
+   finally{running=refreshBtn.disabled=content.inert=false;}
+   message.scrollIntoView({block:'nearest'});
   }
   function draw(data){
    const s={...defaults,...data.settings};
@@ -188,6 +205,9 @@ return baseclass.extend({
     add(row,'b',e.ok?'ok':'',e.ok?'موفق':'ناموفق');add(row,'code','',e.ip);
     add(row,'span','muted',new Date(e.time*1000).toLocaleString('fa-IR'));
    }
+   const removal=add(content,'div','spread xr-toolbar');
+   add(removal,'span','muted','با حذف افزونه، حساب و تنظیمات دسترسی از راه دور پاک می‌شوند.');
+   button(removal,'حذف افزونهٔ دسترسی از راه دور',uninstall,'xr-remove').disabled=!writable;
   }
   function refresh(){return request({action:'status'});}
   return {refresh,leave};

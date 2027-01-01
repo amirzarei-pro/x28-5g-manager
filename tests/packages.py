@@ -128,7 +128,7 @@ def call(method, **params):
     files['reply'] = None
     lua.execute(script)
     reply = json.loads(files['reply'] or g.output)
-    if method in ('install_engine', 'install_update', 'update_engine', 'engine_check', 'install_remote') and reply.get('id'):
+    if method in ('install_engine', 'install_update', 'update_engine', 'engine_check', 'install_remote','remove_engine','remove_remote') and reply.get('id'):
         return call('install_status', id=reply['id'])
     return reply
 
@@ -270,3 +270,110 @@ mversion='1.19.37'
 assert 'version' not in call('engine_check')['engines']['mihomo']
 assert upgrade_mihomo(current=mversion)['error']=='changed'
 print('Scoped engine checks, feed failures, changing candidates, verified ARM64 replacement and no downgrade passed')
+
+# Uninstallation is local only. Emulate the installed package manifests, UCI,
+# executable identities in /proc and opkg's stop and account cleanup hooks.
+lua.execute("""
+local fs=package.loaded['nixio.fs']
+local original=dofile
+dofile=function(f)
+ if f:match('policy%.lua$') then return {read=function()return 'Chosen',{} end} end
+ return original(f)
+end
+package.loaded.uci={cursor=function()return {
+ get=function(_,cfg,k,f)if f=='enabled' then return enabled elseif f=='xm_kind' then return selected end end,
+ get_all=function()return {xm_kind=selected} end
+} end}
+fs.glob=function()
+ local paths=running and {'/proc/123/exe'} or {}
+ return function()return table.remove(paths)end
+end
+fs.readlink=function()return running end
+fs.stat=function(f)
+ if f=='/proc/123/exe' then return {ino=alias and 31 or 77,dev=1} end
+ if files[f] then return {ino=31,dev=1} end
+end
+local lstat=fs.lstat
+fs.lstat=function(f)
+ if symlink==f then return {type='lnk'} end
+ return lstat(f)
+end
+os.remove=function(f)if deny==f then return nil end;files[f]=nil;return true end
+""")
+remote='/usr/libexec/x28-manager/remote'
+executables['x28-remote']=remote
+executables['openvpn-mbedtls']=executables['openvpn-openssl']
+packages.update({'openconnect':'9.12-2','x28-remote':'0.21.0-1'})
+files['/etc/config/passwall2']='saved profiles'
+commands.clear()
+held, owner, outcome = False, True, 'ok'
+def local_capture(cmd):
+    if cmd.startswith('opkg files '):
+        name=cmd.split()[2]
+        return 'Package files:\n'+(executables[name] if owner else '/other')+'\n'
+    assert cmd.startswith(('opkg status ','timeout 5 ')),cmd
+    data=capture(cmd)
+    return data.replace('user installed','hold installed') if held else data
+def remove_command(cmd):
+    assert cmd in ['opkg remove '+n for n in executables],cmd
+    name=cmd.split()[-1]
+    commands.append(cmd)
+    if outcome=='dependency':return 1
+    if outcome=='unchanged':return 0
+    del packages[name]
+    files[executables[name]]=None
+    if name=='x28-remote':
+        for p in ['/etc/x28-remote/settings','/tmp/x28-remote/log','/tmp/x28-remote/ready']:
+            files[p]=None
+    return 0
+g.capture,g.execute=local_capture,remove_command
+def remove(key):
+    return call('remove_engine',engine=key,package='busybox',path='/etc/config/passwall2')
+for key in ['remote','x28-remote','busybox','xray;reboot','',None]:
+    assert remove(key)['error']=='input'
+for lock in ['/tmp/x28-install/lock','/var/lock/x28-vpn.lock','/tmp/x28-manager.lock']:
+    g.locked=lock
+    assert remove('openvpn')['error']=='busy' and call('remove_remote')['error']=='busy'
+g.locked=None
+files['/var/lock/x28-vpn-applying']='active'
+assert remove('openvpn')['error']=='busy'
+files['/var/lock/x28-vpn-applying']=None
+g.enabled,g.selected='1','awg'
+assert remove('xray')['error']=='active' and remove('mihomo')['error']=='active'
+g.enabled='0'
+g.running=executables['openvpn-openssl']
+assert remove('openvpn')['error']=='active'
+g.running,g.alias='/tmp/same-binary',True
+assert remove('xray')['error']=='active'
+g.running,g.alias=None,False
+held=True
+assert remove('openvpn')['error']=='held' and call('remove_remote')['error']=='held'
+held,owner=False,False
+assert remove('openconnect')['error']=='unmanaged' and call('remove_remote')['error']=='unmanaged'
+owner=True
+g.symlink=path
+assert remove('mihomo')['error']=='unmanaged' and files[path]
+g.symlink,g.deny=None,path
+assert remove('mihomo')['error']=='remove_failed' and files[path]
+g.deny=None
+assert remove('mihomo')['ok'] and not files[path] and not commands
+assert remove('mihomo')['error']=='missing'
+outcome='dependency'
+denied=remove('xray')
+assert denied['error']=='remove_package' and denied['operation']=='remove_engine' and denied['engine']=='xray'
+assert files[executables['xray-core']]
+outcome='unchanged'
+assert call('remove_remote')['error']=='remove_failed' and files[remote]
+outcome='ok'
+packages['openvpn-mbedtls']=packages.pop('openvpn-openssl')
+for key,name in [('openvpn','openvpn-mbedtls'),('openconnect','openconnect'),('xray','xray-core')]:
+    assert remove(key)['ok'] and commands[-1]=='opkg remove '+name
+    assert not files[executables[name]]
+files['/etc/x28-remote/settings']='settings'
+files['/tmp/x28-remote/ready']='1'
+files['/etc/x28-remote/fullchain.pem']='custom certificate'
+assert call('remove_remote')['ok'] and commands[-1]=='opkg remove x28-remote'
+assert not files[remote] and not files['/etc/x28-remote/settings'] and not files['/tmp/x28-remote/ready']
+assert files['/etc/x28-remote/fullchain.pem']=='custom certificate'
+assert files['/etc/config/passwall2']=='saved profiles' and files['/etc/x28-manager.policy']=='{"nr":"sa"}'
+print('Offline removal, locks, active routes and processes, package ownership, shared cores, hooks and settings passed')

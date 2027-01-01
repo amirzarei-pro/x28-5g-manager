@@ -12,6 +12,10 @@
   "description": "Install X28 Manager releases and manage supported VPN engine updates",
   "write": {"ubus": {"x28.manager": ["install_update","install_engine","engine_check","update_engine","install_remote"]}}
  },
+ "luci-app-x28-remove": {
+  "description": "Remove supported VPN engines and the optional X28 remote access package",
+  "write": {"ubus": {"x28.manager": ["remove_engine","remove_remote"]}}
+ },
  "luci-app-x28-vpn": {
   "description": "Manage X28 network-wide PassWall2 routing",
   "read": {"ubus":{"x28.manager":["vpn_status","egress"]}},

@@ -63,4 +63,24 @@ esac
     assert rc!=0 and all('ACCEPT' not in s for s in lines)
     assert '-X X28_REMOTE' in lines[-1]
     assert run('up','br-lan','192.0.2.14','8443')[0]!=0
+    # Exercise the packaged hooks with isolated paths and a stub init service.
+    init = path/'init'
+    init.write_text('#!/bin/sh\necho "$1" >> "$LOG"\n[ "$FAIL" != "$1" ]\n')
+    init.chmod(0o755)
+    pre = Path('remote/control/prerm').read_text().replace('/etc/init.d/x28-remote',str(init))
+    post = Path('remote/control/postrm').read_text().replace('/etc/x28-remote/',tmp+'/').replace('/tmp/x28-remote/',tmp+'/')
+    def hook(script,action,fail=''):
+        return sp.run(['/bin/sh','-c',script,'test',action],
+                      env=dict(env,PATH='/usr/bin:/bin',FAIL=fail,LOG=tmp+'/calls')).returncode
+    generated=['settings','log','ready']
+    custom=['fullchain.pem','privkey.pem']
+    for f in generated+custom:
+        (path/f).write_text('fixture')
+    assert hook(pre,'remove','stop')!=0
+    assert (path/'calls').read_text().splitlines()==['stop']
+    assert hook(pre,'upgrade')==hook(post,'upgrade')==0
+    assert all((path/f).exists() for f in generated+custom)
+    assert hook(pre,'remove')==hook(post,'remove')==0
+    assert (path/'calls').read_text().splitlines()==['stop','stop','stop','disable']
+    assert all(not (path/f).exists() for f in generated) and all((path/f).exists() for f in custom)
 print('Optional standalone ARM64 package, isolated SIM-only firewall activation, rollback and cleanup passed')
