@@ -41,6 +41,9 @@ assert remoteacl['write']['ubus']['x28.manager']==['remote'] and 'read' not in r
 removeacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-remove']
 assert removeacl['write']['ubus']['x28.manager']==['remove_engine','remove_remote'] and 'read' not in removeacl
 assert rpc['remove_engine']=={'engine':''} and rpc['remove_remote']=={}
-assert set(rpc)-{'remove_engine','remove_remote','remote','install_remote','ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
+usbacl=json.loads(next(root.rglob('acl.d/*.json')).read_text())['luci-app-x28-usb']
+assert usbacl['read']['ubus']['x28.manager']==['usb_status'] and usbacl['write']['ubus']['x28.manager']==['usb']
+assert rpc['usb']=={'action':'','id':''} and rpc['usb_status']=={}
+assert set(rpc)-{'usb','usb_status','remove_engine','remove_remote','remote','install_remote','ussd','vpn_status','vpn','egress','install_update','install_engine','engine_check','update_engine'}==set(acl['read']['ubus']['x28.manager']+acl['write']['ubus']['x28.manager'])
 assert set(acl['read']['ubus']['x28.manager'])=={'status','signal','uplink_status','update_check','install_status','diagnostics'}
 print('IPK packaging, file contents, executable modes, JSON, shell, RPC ACLs, AArch64 ELF passed')

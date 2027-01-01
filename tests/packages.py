@@ -166,6 +166,9 @@ g.locked = None
 files['/etc/x28-manager.pending'] = 'trial'
 assert call('install_engine', engine='xray')['error'] == 'busy'
 files['/etc/x28-manager.pending'] = None
+files['/tmp/x28-usb/session'] = 'sharing'
+assert call('install_update', version=target, digest=digest)['error'] == 'busy'
+files['/tmp/x28-usb/session'] = None
 files['/tmp/x28-tunnels'] = 'running'
 assert call('install_update', version=target, digest=digest)['error'] == 'prepare'
 files['/tmp/x28-tunnels'] = None

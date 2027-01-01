@@ -13,7 +13,7 @@ async function decide(page,trigger,accept=true){
  assert(Math.abs(box.y+box.height/2-viewport.height/2)<2);
  assert(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
  await (accept?dialog.locator('.primary'):cancel).click();
- await dialog.waitFor({state:'detached'});
+ await page.locator('dialog.xm-confirm').waitFor({state:'detached'});
 }
 
 async function openPreview(page){

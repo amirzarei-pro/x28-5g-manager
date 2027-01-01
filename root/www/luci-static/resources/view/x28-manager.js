@@ -129,6 +129,10 @@ return view.extend({
 .xm .tile b{display:block;font-size:clamp(18px,2.3cqw,24px);line-height:1.35;margin:5px 0 2px;letter-spacing:-.4px;text-align:right}
 .xm .tile small{color:var(--sub);font:12px/1.5 monospace}
 .xm .tabsx{display:grid;grid-template-columns:repeat(8,auto);border-bottom:1px solid var(--line);padding:0 10px}
+.xm .advanced-nav{display:flex;gap:4px;padding:4px;margin-bottom:18px;border-radius:10px;background:var(--panel);max-width:100%;width:350px}
+.xm .advanced-nav button{flex:1 1 50%;border:1px solid transparent;background:transparent;color:var(--sub);padding:7px 16px;white-space:nowrap}
+.xm .advanced-nav button.on{border-color:var(--line);background:var(--paper);color:var(--pond);box-shadow:var(--shadow)}
+@container (max-width:440px){.xm .advanced-nav{width:100%}.xm .advanced-nav button{padding:6px 2px;font-size:13px;white-space:normal}}
 .xm .tabsx.restricted{grid-template-columns:repeat(3,1fr)}
 .xm .tabsx button,.xm .tabsx button.on{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--sub);padding:12px 3px 10px;border-radius:0;border-bottom:3px solid transparent;font-size:14px;overflow-wrap:normal;word-break:normal;line-height:1.5}
 .xm .tabsx button.on{border-color:var(--pond);color:var(--pond);font-weight:800}
@@ -444,21 +448,36 @@ return view.extend({
   }catch(e){diagnostics.exception(e,'uplink');upstream.textContent='بارگیری منبع اینترنت انجام نشد. صفحه را تازه کنید.';uplink=null;}
   finally{openingUp=false;}
  }
- paths.push('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3');
- let remote,openingRemote=false;
- async function openRemote(){
-  if(openingRemote||L.remote)return;
-  openingRemote=true;
+ paths.push('M4 6h3m4 0h9M4 12h9m4 0h3M4 18h3m4 0h9M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z');
+ const sections=[
+  {name:'remote',label:'دسترسی راه دور'},
+  {name:'usb',label:'اشتراک اینترنت USB'}
+ ];
+ let current=sections[0];
+ async function openAdvanced(section){
+  if(L.remote||advancedPane.hidden)return;
+  current=section;
+  for(const item of sections){
+   const selected=item===current;
+   item.btn.classList.toggle('on',selected);
+   item.btn.setAttribute('aria-pressed',selected);
+   item.panel.hidden=!selected;
+   if(!selected)item.view?.leave();
+  }
+  if(section.loading)return;
+  section.loading=true;
   try{
-   if(!remote){
-    accessPane.textContent='در حال خواندن وضعیت دسترسی…';
-    const m=await L.require('x28-manager.remote');
-    accessPane.textContent='';
-    remote=m.mount(accessPane,{add,button,ask,installer,writable});
+   if(!section.view){
+    section.panel.textContent='در حال خواندن وضعیت…';
+    const m=await L.require('x28-manager.'+section.name);
+    section.panel.replaceChildren();
+    section.view=m.mount(section.panel,{add,button,ask,installer,writable});
    }
-   if(!accessPane.hidden)await remote.refresh();
-  }catch(e){accessPane.textContent='خواندن تنظیمات دسترسی انجام نشد.';remote=null;}
-  finally{openingRemote=false;}
+   if(!advancedPane.hidden&&current===section)await section.view.refresh();
+  }catch(e){
+   section.view?.leave();section.view=null;
+   section.panel.textContent='بارگیری این بخش انجام نشد. دوباره تلاش کنید.';
+  }finally{section.loading=false;}
  }
  const tabs=add(root,'nav','tabsx'),panes=[],tabBtns=[];
  tabs.setAttribute('aria-label','بخش‌های مدیریت مودم');
@@ -478,11 +497,22 @@ return view.extend({
   if(panes[i]===tunnel)openVPN();else if(vpn)vpn.clear();
   if(panes[i]===resources)openMonitor();
   if(panes[i]===upstream)openUp();else if(uplink)uplink.leave();
-  if(panes[i]===accessPane)openRemote();else remote?.leave();
+  if(panes[i]===advancedPane)openAdvanced(current);else current.view?.leave();
   foot.hidden=i>=2||!!s.trial||s.tune==='running';
  }
  const editor=tab('شبکه و باندها'),cells=tab('سلول‌های اطراف'),tuning=tab('بهینه‌سازی'),inbox=tab('پیام‌ها'),tunnel=tab('VPN'),resources=tab('منابع'),upstream=tab('منبع اینترنت');
- const accessPane=tab('دسترسی از راه دور');
+ const advancedPane=tab('پیشرفته');
+ if(!L.remote){
+  const nav=add(advancedPane,'nav','advanced-nav');
+  nav.setAttribute('aria-label','تنظیمات پیشرفته');
+  for(const section of sections){
+   section.btn=button(nav,section.label,()=>openAdvanced(section));
+   section.panel=add(advancedPane,'section');
+   section.panel.id='xm-advanced-'+section.name;
+   section.panel.setAttribute('aria-label',section.label);
+   section.btn.setAttribute('aria-controls',section.panel.id);
+  }
+ }
  if(L.remote){
   tabs.classList.add('restricted');
   for(const [i,pane] of panes.entries())tabBtns[i].hidden=![editor,cells,resources].includes(pane);

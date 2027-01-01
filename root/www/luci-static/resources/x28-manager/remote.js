@@ -44,7 +44,7 @@ return baseclass.extend({
    @container (max-width:480px){.xm .xm-remote .xr-fields{grid-template-columns:1fr}.xm .xm-remote .xr-box{padding:12px}}
   `;
   const bar=add(host,'div','spread'),title=add(bar,'div','rowx');
-  add(title,'h3','','دسترسی از راه دور');
+  add(title,'h3','','دسترسی راه دور');
   const badge=add(title,'span','xr-state','خاموش');
   const refreshBtn=button(bar,'تازه‌سازی وضعیت',()=>refresh());
   add(host,'div','xr-note','این قابلیت به سیم‌کارت با IP ثابت عمومی (IPv4) نیاز دارد. اپراتور باید اتصال ورودی را مجاز کرده باشد. IP خصوصی یا اشتراکی (CGNAT) کافی نیست.');
@@ -75,7 +75,7 @@ return baseclass.extend({
     const reply=await manage(JSON.stringify(data));
     if(!reply||reply.error)throw Error(reply?.error||'failed');
     notify('');draw(reply);
-    if(data.action!=='status'){pair(reply);bar.scrollIntoView({block:'nearest'});}
+    if(data.action!=='status'&&!host.closest('[hidden]')){pair(reply);bar.scrollIntoView({block:'nearest'});}
    }catch(e){
     notify(errors[e.message]||errors.failed,true);
     if(data.action==='status'||e.message==='start'){
@@ -147,7 +147,7 @@ return baseclass.extend({
    const ip=field(account,'ip','IP ثابت سیم‌کارت');ip.value=s.ip||data.address||'';ip.placeholder='IPv4';
    field(account,'port','پورت','number',1024,65535);
    field(account,'user','نام کاربری').placeholder='3–32';
-   const pass=field(account,'password','رمز عبور');pass.placeholder=data.hasPassword?'بدون تغییر':'حداقل ۱۴ نویسه';
+   const pass=field(account,'password','رمز عبور','password');pass.placeholder=data.hasPassword?'بدون تغییر':'حداقل ۱۴ نویسه';
    add(left,'div','muted','برای این حساب رمز مجزا انتخاب کنید. تنظیم رمز و دریافت گواهی را از شبکهٔ محلی مورد اعتماد و ترجیحاً از طریق HTTPS انجام دهید.');
    const https=check(left,'https','اتصال رمزگذاری‌شده (HTTPS)');
    const tls=add(left,'div');

@@ -86,5 +86,6 @@ resources=Path('root/www/luci-static/resources/x28-manager/resources.js').read_t
 uplink=Path('root/www/luci-static/resources/x28-manager/uplink.js').read_text()
 speed=Path('root/www/luci-static/resources/x28-manager/speed.js').read_text()
 preview=Path('tests/preview.html').read_text().replace('/*VIEW*/',js).replace('/*SPEED*/',speed).replace('/*MAIL*/',mail).replace('/*VPN*/',vpn).replace('/*RESOURCES*/',resources).replace('/*UPLINK*/',uplink).replace('/*FONT*/','data:font/woff2;base64,'+font)+'\n<!-- '+Path('root/usr/share/x28-manager/OFL.txt').read_text()+' -->'
+usb=Path('root/www/luci-static/resources/x28-manager/usb.js').read_text()
 remote=Path('root/www/luci-static/resources/x28-manager/remote.js').read_text()
-(out/'X28-5G-Manager-preview.html').write_text(preview.replace('/*REMOTE*/',remote).replace('/*PACKAGES*/',packages).replace('/*DIAGNOSTICS*/',diagnostics).replace('/*VERSION*/',version))
+(out/'X28-5G-Manager-preview.html').write_text(preview.replace('/*USB*/',usb).replace('/*REMOTE*/',remote).replace('/*PACKAGES*/',packages).replace('/*DIAGNOSTICS*/',diagnostics).replace('/*VERSION*/',version))

@@ -115,6 +115,7 @@ local function download(url,path,digest,limit)
  if capture('sha256sum '..path):match('^(%x+)')~=digest then return err('checksum') end
 end
 local function blocked(update)
+ if update and fs.access('/tmp/x28-usb/session') then return err('busy') end
  for _,p in ipairs({'/etc/x28-uplink-trial/id','/tmp/x28-wlan/pending','/etc/x28-manager.pending',
                      '/etc/x28-autotune.running','/var/lock/x28-vpn-applying'}) do
   if fs.access(p) then return err('busy') end

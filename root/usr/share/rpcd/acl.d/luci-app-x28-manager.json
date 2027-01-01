@@ -4,6 +4,11 @@
   "read": {"ubus": {"x28.manager": ["status","signal","uplink_status","update_check","install_status","diagnostics"]}},
   "write": {"ubus": {"x28.manager": ["uplink","trial","keep","undo","tune","speed"]}}
  },
+ "luci-app-x28-usb": {
+  "description": "Read and control temporary local X28 USB LAN sharing",
+  "read": {"ubus": {"x28.manager": ["usb_status"]}},
+  "write": {"ubus": {"x28.manager": ["usb"]}}
+ },
  "luci-app-x28-remote": {
   "description": "Manage X28 remote credentials and the optional cellular listener",
   "write": {"ubus": {"x28.manager": ["remote"]}}

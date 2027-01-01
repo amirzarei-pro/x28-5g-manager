@@ -10,7 +10,7 @@ const {chromium}=require('playwright-core'),assert=require('assert').strict;
  const btn=(name)=>page.getByRole('button',{name,exact:true});
  await openPreview(page);
  await page.waitForSelector('.xm .tech');
- assert.deepEqual(await page.locator('.tabsx button').allTextContents(),['شبکه و باندها','سلول‌های اطراف','بهینه‌سازی','پیام‌ها','VPN','منابع','منبع اینترنت','دسترسی از راه دور']);
+ assert.deepEqual(await page.locator('.tabsx button').allTextContents(),['شبکه و باندها','سلول‌های اطراف','بهینه‌سازی','پیام‌ها','VPN','منابع','منبع اینترنت','پیشرفته']);
  assert(await page.locator('.tabsx button').evaluateAll(buttons=>buttons.every(b=>b.querySelector('path')?.getAttribute('d')?.startsWith('M')&&document.getElementById(b.getAttribute('aria-controls'))?.getAttribute('aria-label')===b.textContent)));
  await page.evaluate(async()=>{for(let i=0;i<30;i++){document.querySelector('.xm .refreshx').click();await new Promise(r=>setTimeout(r,12));}});
  await btn('B3').click();await btn('B7').click();await btn('n78').click();

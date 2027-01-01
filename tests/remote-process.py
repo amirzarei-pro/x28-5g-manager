@@ -45,7 +45,8 @@ with tempfile.TemporaryDirectory() as t:
    return r.status,body
   assert post('/login',user='demo',password=passwd)[0]==204
   assert post('/rpc',method='status')[0]==200
-  assert post('/rpc',method='remote')[0]==403
+  for action in ('remote','usb_status','usb'):
+   assert post('/rpc',method=action)[0]==403
   assert post('/logout')[0]==204
   for i in range(4):assert post('/login',user='demo',password='test-only')[0]==401
   assert len(ctl(action='status')['events'])==3

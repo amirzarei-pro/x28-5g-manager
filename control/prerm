@@ -1,5 +1,9 @@
 #!/bin/sh
 [ -z "$IPKG_INSTROOT" ] || exit 0
+if [ -e /tmp/x28-usb/session ]; then
+ echo "Stop USB sharing before removing or upgrading the manager." >&2
+ exit 1
+fi
 if [ -e /etc/x28-uplink-trial/id ] || [ -e /tmp/x28-wlan/pending ] || [ -e /etc/x28-manager.pending ] || [ -e /etc/x28-autotune.running ]; then
  echo "Finish or undo the active trial or Auto-tune first." >&2
  exit 1

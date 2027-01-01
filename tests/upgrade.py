@@ -15,7 +15,7 @@ sp.run(['sh', '-n', 'dist/upgrade-from-0.16.sh'], check=True)
 
 with tempfile.TemporaryDirectory() as td:
     root = Path(td)
-    for name in ('etc/init.d', 'etc/config', 'etc/x28-uplink-trial', 'tmp/x28-wlan',
+    for name in ('etc/init.d', 'etc/config', 'etc/x28-uplink-trial', 'tmp/x28-wlan', 'tmp/x28-usb',
                  'var/lock', 'usr/lib/opkg/info', 'bin'):
         (root / name).mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PATH=f'{td}/bin:/usr/bin:/bin', ROOT=td, IPK=str(ipk),
@@ -80,7 +80,7 @@ esac
     assert not (root / 'services').exists()
     assert (root / 'tmp/x28-manager.lock').read_bytes() == b'keep'
     for path in ('etc/x28-manager.pending', 'etc/x28-uplink-trial/id',
-                 'tmp/x28-wlan/pending', 'etc/x28-autotune.running', 'tmp/x28-tunnels'):
+                 'tmp/x28-wlan/pending', 'tmp/x28-usb/session', 'etc/x28-autotune.running', 'tmp/x28-tunnels'):
         item = root / path
         if path.endswith('tunnels'):
             item.mkdir()

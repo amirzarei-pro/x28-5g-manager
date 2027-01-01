@@ -35,8 +35,25 @@ const demoCores={
 };
 let resourceSamples=0;
 let upState={mode:'manual',order:['sim'],active:'sim',links:{sim:'192.0.2.15'},profiles:[],scan:'done',operators:[{name:'اپراتور اول',code:'43235',act:'7',status:'2'},{name:'اپراتور دوم',code:'43211',act:'12',status:'1'},{name:'اپراتور سوم',code:'43299',act:'7',status:'3'}]},upLast,upCalls=[];
+let usbReads=0,usbActions=[],usbDemo={active:false},usbEnd=0;
 let ipChecks=0,remoteReads=0,remoteDemo={installed:true,active:false,address:'203.0.113.27',events:[]};
 const rpc={declare:({method})=>async (arg,token,label,raw,policy)=>{
+ if(method==='usb'||method==='usb_status'){
+  if(usbDemo.trial&&Date.now()>=usbEnd)usbDemo={active:false};
+  if(method==='usb_status')usbReads++;
+  else{
+   usbActions.push(arg);
+   if(arg==='trial'&&!usbDemo.active&&!usbDemo.blocked){
+    usbEnd=Date.now()+150000;
+    usbDemo={active:true,trial:true,id:String(usbEnd),connected:true,ready:true,download:28535012,upload:913442};
+   }else if(!usbDemo.active||token!==usbDemo.id)return {error:'changed'};
+   else if(arg==='keep'&&usbDemo.trial&&usbDemo.ready)usbDemo.trial=false;
+   else if(arg==='stop')usbDemo={active:false};
+   else return {error:'verify'};
+  }
+  if(usbDemo.trial)usbDemo.remaining=Math.ceil((usbEnd-Date.now())/1000);
+  return structuredClone(usbDemo);
+ }
  if(method==='remote'){
   const p=JSON.parse(arg);
   if(p.action==='status')remoteReads++;
@@ -177,7 +194,9 @@ const packages=(function(){
 /*PACKAGES*/
 })();
 L.url=()=>'#';
-L.require=async(name)=>name==='x28-manager.remote'?(function(){
+L.require=async(name)=>name==='x28-manager.usb'?(function(){
+/*USB*/
+})():name==='x28-manager.remote'?(function(){
 /*REMOTE*/
 })():name==='x28-manager.speed'?(function(){
 /*SPEED*/

@@ -1,0 +1,284 @@
+#!/usr/bin/lua
+-- Local-only, volatile USB LAN port for the X28 v1.4.0 gadget. Never load
+-- modules, open a listener, change UCI, or write anything on boot.
+local nx=require 'nixio'
+local fs=require 'nixio.fs'
+local json=require 'luci.jsonc'
+local work='/tmp/x28-usb'
+local path=work..'/session'
+local root='/config/usb_gadget/g1'
+local cfg=root..'/configs/b.1'
+local acm=root..'/functions/acm.gs0'
+local rndis=root..'/functions/rndis.x28'
+local osd=root..'/os_desc'
+local udc='11201000.usb'
+local cmode='/sys/devices/platform/'..udc..'/cmode'
+local udcState='/sys/class/udc/'..udc..'/state'
+local net='/sys/class/net/'
+local lan=net..'br-lan/'
+local function read(p)
+ local f=io.open(p)
+ if not f then return nil end
+ local v=f:read(2048) or ''
+ f:close()
+ return (v:gsub('[%z\r\n]+$',''))
+end
+local function now()return math.floor(assert(tonumber((read('/proc/uptime') or ''):match('^[%d.]+'))))end
+local function put(p,v)
+ local f=assert(nx.open(p,'w','600'))
+ -- A zero-length sysfs/configfs write must fail, never loop or split
+ -- the attribute into multiple transactions.
+ local ok=f:write(v..'\n')==#v+1
+ f:close()
+ assert(ok)
+end
+local function run(cmd)return os.execute('('..cmd..') </dev/null >/dev/null 2>&1')==0 end
+local function lock(p)
+ local f=nx.open(p,'a','600')
+ if f and f:lock('tlock') then return f end
+end
+local function fail(code)return {error=code}end
+local function mode()
+ local s=(read(cmode) or ''):lower()
+ return s:match('^%s*([0-3])%s*$') or s:match('^%s*cmode%s*[:=]%s*([0-3])%s*$')
+end
+local function link(p,target)return fs.lstat(p,'type')=='lnk' and fs.realpath(p)==target end
+local function layout()
+ -- Only our links and the original ACM link can be present, including
+ -- during a partially completed transition. Never clear foreign configfs.
+ for name in fs.dir(root..'/configs') do if name~='b.1' then return false end end
+ for name in fs.dir(root..'/functions') do
+  if name~='acm.gs0' and name~='rndis.x28' then return false end
+ end
+ for _,p in ipairs({cfg,osd}) do
+  for name in fs.dir(p) do
+   local f=p..'/'..name
+   if fs.lstat(f,'type')=='lnk' and not (
+    f==cfg..'/f1' and link(f,acm) or f==cfg..'/x28' and link(f,rndis)
+    or f==osd..'/b.1' and link(f,cfg)) then return false end
+  end
+ end
+ return fs.access(acm) and read(root..'/idVendor')=='0x2c7c'
+end
+-- Only transition from the exact, idle single-ACM configuration shipped
+-- by x28-modem. Use the stock tethering PID and Microsoft OS descriptors.
+local attrs={
+ {'idProduct','0x7003','0x2028'},
+ {'bDeviceClass','0x00','0xef'},{'bDeviceSubClass','0x00','0x02'},
+ {'bDeviceProtocol','0x00','0x01'},{'os_desc/b_vendor_code','0x00','0xcd'},
+ {'os_desc/qw_sign','','MSFT100'},{'os_desc/use','0','1'}
+}
+local function matches(i)
+ for _,a in ipairs(attrs) do
+  local v=read(root..'/'..a[1])
+  -- Linux 4.19 cannot erase the OS signature with an empty string.
+  -- Only the inert MSFT100 marker may remain when use=0 and unlinked.
+  if v~=a[i] and not (i==2 and a[1]=='os_desc/qw_sign' and v==a[3]) then return false end
+ end
+ return true
+end
+local function preflight()
+ if read('/proc/sys/kernel/osrelease')~='4.19.205' or not fs.access(cmode,'w')
+  or not fs.access(root..'/UDC','w') or not fs.access(osd..'/use','w')
+  or not fs.access(cfg) or not fs.access('/dev/ttyGS0') then return 'firmware' end
+ if read(root..'/UDC')~=udc or mode()~='1' or read(udcState)~='not attached' then return 'port' end
+ if not layout() or not link(cfg..'/f1',acm) or not matches(2)
+  or fs.lstat(rndis) or fs.lstat(osd..'/b.1') or fs.lstat(cfg..'/x28') then return 'foreign' end
+ if not fs.access(lan..'bridge') or read(lan..'bridge/vlan_filtering')~='0'
+  or require('uci').cursor():get('network','lan','device')~='br-lan' then return 'lan' end
+ if not run('zcat /proc/config.gz 2>/dev/null | grep -qx CONFIG_USB_CONFIGFS_RNDIS=y') then return 'driver' end
+end
+local function validDev(s)return type(s)=='string' and (s:match('^rndis%d+$') or s:match('^usb%d+$')) end
+local function ownDev(s)
+ return validDev(s.dev) and read(rndis..'/ifname')==s.dev
+  and read(net..s.dev..'/address')==s.mac and read(net..s.dev..'/ifindex')==s.index
+end
+local function attached(s)
+ return ownDev(s) and fs.access(lan..'brif/'..s.dev)
+end
+local function status(s)
+ if not s then return {active=false,blocked=preflight()} end
+ local r={id=s.id,active=true,trial=s.deadline~=nil}
+ if r.trial then r.remaining=math.max(0,s.deadline-now()) end
+ if not attached(s) or not layout() or not link(osd..'/b.1',cfg) or read(root..'/UDC')~=udc or mode()~='3' or not link(cfg..'/x28',rndis)
+  or not matches(3) or fs.lstat(cfg..'/f1') then r.blocked='changed';return r end
+ local p=net..s.dev..'/'
+ r.connected=read(udcState)=='configured' and read(p..'carrier')=='1'
+ -- Counts are from the computer's point of view, including local traffic.
+ r.download=tonumber(read(p..'statistics/tx_bytes'))
+ r.upload=tonumber(read(p..'statistics/rx_bytes'))
+ r.ready=r.connected and (r.upload or 0)>0 and (r.download or 0)>0
+ return r
+end
+local function session()
+ if not fs.lstat(path) then return nil end
+ local s=json.parse(read(path) or '')
+ assert(type(s)=='table' and type(s.id)=='string' and s.id:match('^[%x%-]+$'))
+ return s
+end
+local function save(s)
+ put(path..'.new',json.stringify(s))
+ assert(os.rename(path..'.new',path))
+end
+local function restore(s)
+ local bound=read(root..'/UDC')
+ local role=mode()
+ if not layout() or (bound~=udc and bound~='') or (role~='1' and role~='3') then return false end
+ for _,a in ipairs(attrs) do
+  local v=read(root..'/'..a[1])
+  if v~=a[2] and v~=a[3] then return false end
+ end
+ if s.dev and fs.access(net..s.dev) and not ownDev(s) then return false end
+ if bound==udc and link(cfg..'/f1',acm) and not fs.lstat(cfg..'/x28') and not fs.lstat(rndis)
+  and role=='1' and matches(2) then return os.remove(path) end
+ if bound==udc then put(root..'/UDC','') end
+ if attached(s) then
+  run('ip link set dev '..s.dev..' down')
+  if not run('brctl delif br-lan '..s.dev) then run('ip link set dev '..s.dev..' nomaster') end
+ end
+ if link(cfg..'/x28',rndis) then assert(fs.unlink(cfg..'/x28')) end
+ if link(osd..'/b.1',cfg) then assert(fs.unlink(osd..'/b.1')) end
+ if fs.access(rndis) then assert(fs.rmdir(rndis)) end
+ for i=#attrs,1,-1 do
+  local a=attrs[i]
+  if a[1]~='os_desc/qw_sign' and read(root..'/'..a[1])~=a[2] then put(root..'/'..a[1],a[2]) end
+ end
+ if role=='3' then put(cmode,'1') end
+ if not fs.lstat(cfg..'/f1') then assert(fs.symlink(acm,cfg..'/f1')) end
+ assert(link(cfg..'/f1',acm) and matches(2) and mode()=='1')
+ put(root..'/UDC',udc)
+ assert(read(root..'/UDC')==udc)
+ return os.remove(path)
+end
+local function rollback(s)
+ local ok,result=pcall(restore,s)
+ return ok and result
+end
+local function attach(s)
+ local bridge=read(lan..'address')
+ local addr=assert(bridge:match('^%x%x(:%x%x:%x%x:%x%x:%x%x:%x%x)$'))
+ s.mac='fe:28'..addr:sub(4)
+ local host='02:28'..addr:sub(4)
+ for name in fs.dir(net:sub(1,-2)) do
+  local mac=read(net..name..'/address')
+  assert(mac~=s.mac and mac~=host)
+ end
+ put(root..'/UDC','')
+ assert(read(root..'/UDC')=='')
+ -- Keep the ttyGS0 instance for atcid but do not give a USB client AT access.
+ assert(fs.unlink(cfg..'/f1'))
+ assert(fs.mkdir(rndis))
+ put(rndis..'/dev_addr',s.mac)
+ put(rndis..'/host_addr',host)
+ for _,v in ipairs({{'class','0xe0'},{'subclass','0x01'},{'protocol','0x03'}}) do
+  if fs.access(rndis..'/'..v[1]) then put(rndis..'/'..v[1],v[2]) end
+ end
+ local iface=rndis..'/os_desc/interface.rndis/'
+ put(iface..'compatible_id','RNDIS')
+ put(iface..'sub_compatible_id','5162001')
+ for _,a in ipairs(attrs) do put(root..'/'..a[1],a[3]) end
+ assert(matches(3))
+ assert(fs.symlink(rndis,cfg..'/x28'))
+ assert(fs.symlink(cfg,osd..'/b.1'))
+ put(cmode,'3')
+ assert(mode()=='3')
+ put(root..'/UDC',udc)
+ local dev=read(rndis..'/ifname')
+ assert(validDev(dev))
+ s.index=assert(read(net..dev..'/ifindex'))
+ assert(read(net..dev..'/address')==s.mac and not fs.lstat(net..dev..'/master'))
+ s.dev=dev
+ save(s)
+ assert(run('brctl addif br-lan '..dev) or run('ip link set dev '..dev..' master br-lan'))
+ assert(attached(s) and run('ip link set dev '..dev..' up'))
+ assert(read(lan..'address')==bridge and not status(s).blocked)
+end
+local function private()
+ local d=fs.lstat(work)
+ return d and d.type=='dir' and d.uid==0 and d.modestr=='rwx------'
+end
+-- The watchdog acknowledges startup before the first hardware write.
+-- It owns no network locks and terminates after confirmation or rollback.
+local function expire(id)
+ local guard=lock(work..'/lock')
+ if not guard then return false end
+ local s=session()
+ if not s or id~=s.id or not s.deadline then guard:close();return true end
+ if now()>=s.deadline and rollback(s) then guard:close();return true end
+ guard:close()
+ return false
+end
+local function watch(s,locks)
+ local reader,writer=nx.pipe()
+ local pid=assert(nx.fork())
+ if pid~=0 then
+  writer:close()
+  local reply=reader:read(1)
+  reader:close()
+  return reply=='1'
+ end
+ -- Do not unwind into the RPC path in the child. After the handshake
+ -- only the transaction owning this ID may remove its recovery record.
+ local ok=pcall(function()
+  reader:close()
+  for _,f in ipairs(locks) do f:close() end
+  assert(nx.setsid())
+  local null=assert(nx.open('/dev/null','r+'))
+  for _,fd in ipairs({nx.stdin,nx.stdout,nx.stderr}) do assert(nx.dup(null,fd)) end
+  null:close()
+  assert(writer:writeall('1'));writer:close()
+  while now()<s.deadline+12 do
+   nx.nanosleep(math.max(1,math.min(5,s.deadline-now())))
+   if expire(s.id) then break end
+  end
+ end)
+ os.exit(ok and 0 or 1)
+end
+local function busy()
+ for _,p in ipairs({'/etc/x28-uplink-trial/id','/tmp/x28-wlan/pending','/etc/x28-manager.pending',
+                     '/etc/x28-autotune.running','/var/lock/x28-vpn-applying'}) do
+  if fs.access(p) then return true end
+ end
+ return read('/tmp/x28-plmn-scan.state')=='running'
+end
+local function start(locks)
+ if not locks[2] or not locks[3] or busy() then return fail('busy') end
+ local why=preflight()
+ if why then return fail(why) end
+ local s={id=assert(read('/proc/sys/kernel/random/uuid'):match('^[%x%-]+$')),deadline=now()+150}
+ save(s)
+ local armed,ready=pcall(watch,s,locks)
+ if not armed or not ready then os.remove(path);return fail('watch') end
+ local ok=pcall(attach,s)
+ if not ok then return fail(rollback(s) and 'apply' or 'restore') end
+ return status(s)
+end
+local function main()
+ if arg[1]=='usb_status' and not fs.lstat(work) then return status(nil) end
+ if arg[1]=='usb' then fs.mkdir(work,'700') end
+ if not private() then return fail('storage') end
+ local guard=lock(work..'/lock')
+ if not guard then return fail('busy') end
+ local s=session()
+ if arg[1]=='usb_status' then return status(s) end
+ if arg[1]~='usb' then return fail('input') end
+ local p=json.parse(io.read(512) or '')
+ if type(p)~='table' then return fail('input') end
+ if p.action=='trial' then
+  if s then return fail('changed') end
+  return start({guard,lock('/tmp/x28-manager.lock'),lock('/var/lock/x28-vpn.lock')})
+ end
+ if p.action~='stop' and p.action~='keep' then return fail('input') end
+ if not s or p.id~=s.id then return fail('changed') end
+ if p.action=='stop' then
+  if not rollback(s) then return fail('restore') end
+  return status(nil)
+ end
+ if not s.deadline or now()>=s.deadline then return fail('changed') end
+ if not status(s).ready then return fail('verify') end
+ s.deadline=nil
+ save(s)
+ return status(s)
+end
+local ok,result=pcall(main)
+print(json.stringify(ok and result or fail('failed')))
