@@ -1,4 +1,5 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {openPreview}=require('./panel.cjs');
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
  try{
@@ -6,15 +7,15 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   const p=await b.newPage({viewport:{width,height:1180}});
   p.setDefaultTimeout(3500);
   const errors=[];p.on('pageerror',e=>errors.push(String(e)));
+  await openPreview(p);
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   const btn=name=>p.getByRole('button',{name,exact:true});
-  await p.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
   await p.evaluate(()=>{
    for(const [i,k] of ['wireguard','tuic','openvpn','openconnect','awg','hysteria2'].entries()){
     vpnState.nodes.push({id:'profile'+i,name:['خانه','برلین','دفتر','شرکت','هلسینکی','آمستردام'][i],protocol:k});
    }
    vpnState.enabled=vpnState.ipv6=vpnState.routing=vpnState.running=true;vpnState.selected='profile0';
-   document.querySelector('.simip').click();
+   document.querySelector('.refreshx').click();
   });
   await btn('VPN').click();
   await p.getByText('هستهٔ VPN در حال اجراست').waitFor();

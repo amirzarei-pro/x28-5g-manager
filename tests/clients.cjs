@@ -1,4 +1,5 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {decide,openPreview}=require('./panel.cjs');
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
  try{
@@ -7,8 +8,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   p.setDefaultTimeout(5000);
   const errors=[];p.on('pageerror',e=>errors.push(String(e)));
   const btn=name=>p.getByRole('button',{name,exact:true});
-  p.on('dialog',d=>d.accept());
-  await p.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
+  await openPreview(p);
   assert(await p.locator('.tunnelip').isHidden());
   await btn('VPN').click();
   const box=p.locator('.extras'),nets=box.locator('.xnet select');
@@ -27,7 +27,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   await box.locator('.xclient select').nth(1).selectOption('n2');
   await box.locator('.xclient select').nth(2).selectOption('_default');
   assert(await box.locator('.xnetwarn').isVisible());
-  await box.locator('button.primary').click();
+  await decide(p,box.locator('button.primary'));
   await p.locator('.xtrial').waitFor();
   assert(await p.locator('.tunnelip').isVisible());
   assert.equal(await p.locator('.simip b').textContent(),'192.0.2.15');
@@ -40,7 +40,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.locator('.xm').screenshot({path:'dist/networks'+width+'.png'});
   await nets.nth(0).selectOption('_default');
-  await box.locator('button.primary').click();await btn('بازگردانی وای‌فای').click();
+  await decide(p,box.locator('button.primary'));await btn('بازگردانی وای‌فای').click();
   await p.locator('.xtrial').waitFor({state:'hidden'});assert.equal(await nets.nth(0).inputValue(),'_direct');
   assert.deepEqual(errors,[]);console.log(width,'device/SSID/LAN/dual-IP controls OK');await p.close();
  }

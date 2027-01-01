@@ -1,0 +1,66 @@
+#!/bin/sh
+# One-time upgrade from the official v0.16.0 IPK. Run the copy in Releases.
+# opkg invokes the installed prerm before the new package gets any control.
+set -eu
+umask 077
+name=luci-app-x28-manager
+target='@REVISION@'
+file="${name}_${target}_aarch64_generic.ipk"
+url="https://github.com/amirzarei-pro/x28-5g-manager/releases/download/v${target%-*}/$file"
+hook="/usr/lib/opkg/info/$name.prerm"
+old=bb3f62bfb87367537ed87fea90caf6d5781061336990c1635ccebe4fae901058
+
+fail() { echo "$1" >&2; exit 1; }
+version() { opkg status "$name" | sed -n 's/^Version: //p'; }
+check() { echo "$1  $2" | sha256sum -c - >/dev/null; }
+ready() {
+ for path in /etc/x28-uplink-trial/id /tmp/x28-wlan/pending /etc/x28-manager.pending \
+             /etc/x28-autotune.running /var/lock/x28-vpn-applying /tmp/x28-tunnels; do
+  [ ! -e "$path" ] || fail "Finish active trials and stop auxiliary VPN tunnels first."
+ done
+ if grep -q '^running' /tmp/x28-plmn-scan.state 2>/dev/null; then fail "Wait for the operator scan."; fi
+ [ "$(version)" = 0.16.0-1 ] || fail "This helper is only for 0.16.0-1."
+ [ -f "$hook" ] && [ ! -L "$hook" ] && check "$old" "$hook" || fail "Unknown installed prerm. Stopping."
+}
+
+[ "$(id -u)" = 0 ] || fail "Run as root on the modem."
+opkg print-architecture | grep -q '^arch aarch64_generic ' || fail "Unsupported architecture."
+if [ "$(version)" = "$target" ]; then echo "Already installed: $target"; exit 0; fi
+ready
+work=$(mktemp -d /tmp/x28-upgrade.XXXXXX)
+stage=
+patched=
+cleanup() {
+ # Never overwrite a hook already replaced by opkg.
+ if [ -n "$patched" ] && [ -f "$hook" ] && check "$patched" "$hook"; then
+  cp -p "$work/original" "$stage" && mv -f "$stage" "$hook" || {
+   echo "Could not restore the old prerm. Backup: $work/original" >&2
+   exit 1
+  }
+ fi
+ [ -z "$stage" ] || rm -f "$stage"
+ rm -f "$work/$file" "$work/original"
+ rmdir "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+curl -q -fL --proto '=https' --max-time 180 --max-filesize 4194304 -o "$work/$file" "$url"
+check '@SHA256@' "$work/$file" || fail "IPK checksum mismatch."
+ready
+if [ -s /etc/x28-manager.policy ]; then
+ # Leave the policy and radio untouched. Narrow the old check to allow
+ # just this upgrade. All other guards, including removal, still run.
+ cp -p "$hook" "$work/original"
+ check "$old" "$work/original" || fail "The installed prerm changed."
+ stage=$(mktemp "$hook.XXXXXX")
+ sed 's|^if \[ -s /etc/x28-manager\.policy \]; then$|if [ "$1:$2" != "upgrade:@REVISION@" ] \&\& [ -s /etc/x28-manager.policy ]; then|' "$work/original" > "$stage"
+ sh -n "$stage"
+ chmod 755 "$stage"
+ patched=$(sha256sum "$stage")
+ patched=${patched%% *}
+ [ "$patched" != "$old" ] || fail "Cannot prepare the compatibility check."
+ mv -f "$stage" "$hook"
+fi
+opkg install "$work/$file"
+[ "$(version)" = "$target" ] || fail "Check package status before retrying."
+opkg status "$name" | grep -E '^(Version|Status):'

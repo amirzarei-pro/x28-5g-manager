@@ -122,9 +122,10 @@ g.locked = None
 files['/etc/x28-manager.pending'] = 'trial'
 assert call('install_engine', engine='xray')['error'] == 'busy'
 files['/etc/x28-manager.pending'] = None
-files['/etc/x28-manager.policy'] = 'policy'
+files['/tmp/x28-tunnels'] = 'running'
 assert call('install_update', version=target, digest=digest)['error'] == 'prepare'
-files['/etc/x28-manager.policy'] = None
+files['/tmp/x28-tunnels'] = None
+files['/etc/x28-manager.policy'] = '{"nr":"sa"}'
 assert not commands
 failure = 'curl '
 assert call('install_update', version=target, digest=digest)['error'] == 'download'
@@ -136,6 +137,7 @@ assert call('install_update', version=target, digest=digest)['error'] == 'checks
 assert len(commands) == 1 and commands[0].endswith('/v0.10.0/'+asset['name'])
 actual_hash = digest
 assert call('install_update', version=target, digest=digest)['ok']
+assert files['/etc/x28-manager.policy'] == '{"nr":"sa"}'
 assert call('update_check') == {'current': target}
 assert call('install_update', version=target, digest=digest)['error'] == 'changed'
 assert call('install_status', id='unrelated')['error'] == 'failed'

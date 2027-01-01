@@ -39,7 +39,7 @@ return view.extend({
  const bands={lte:[1,3,5,7,8,20,28,32,38,40,41,42,43],nr:[1,3,5,7,8,20,28,38,40,41,77,78]};
  const list=v=>Array.isArray(v)?v.map(String):typeof v==='string'?v.split(/\s+/).filter(Boolean):[];
  const val=(n,u='')=>typeof n==='number'&&Number.isFinite(n)?n+u:'—';
- let lastUse=Date.now(),lastPoll=0,lastRadio=0;
+ let lastRadio=0;
  let s={},radio={},draft=null,base=null,prev=null,hist=[],msg,waiting=false,reading=false,polling=false,ready=false;
  const css=add(root,'style');css.textContent=`@font-face{font-family:XM;src:url("${L.resource('x28-manager/x28-persian.woff2')}") format("woff2");font-weight:100 900;font-display:swap}
 .xm{
@@ -74,10 +74,29 @@ return view.extend({
 .xm button.on,.xm button.primary{background:var(--brand);border-color:var(--brand);color:white;font-weight:700}
 .xm button.primary{padding-inline:18px}
 .xm button:disabled{opacity:.63;cursor:default}
+.xm dialog.xm-confirm{position:fixed;inset:0;margin:auto;width:min(440px,92vw);max-height:90vh;max-height:90dvh;
+ padding:clamp(16px,4vw,24px);background:var(--paper);color:var(--ink);border:1px solid var(--line);
+ border-radius:16px;box-shadow:0 18px 60px #07162547;font:inherit;text-align:start;overflow-wrap:anywhere}
+.xm .xm-confirm[open]{display:flex;flex-direction:column;gap:16px}
+.xm .xm-confirm::backdrop{background:#08192c99}
+.xm .xm-confirm strong{font-size:18px;line-height:1.5}
+.xm .xm-confirm strong:before{content:'!';display:inline-grid;place-items:center;width:30px;height:30px;
+ margin-inline-end:10px;border-radius:50%;font:700 19px Arial;color:var(--caution);background:var(--warn)}
+.xm .xm-confirm .xm-question{white-space:pre-wrap;overflow:auto;overscroll-behavior:contain;color:var(--sub)}
+.xm .xm-confirm .xm-detail{margin-top:12px;padding:10px 14px;border-radius:var(--curve);background:var(--surface);color:var(--ink)}
+.xm .xm-confirm .primary{flex:1 1 auto}
+.xm .xm-confirm .destructive{background:#a32a19;border-color:#a32a19}
 @media(hover:hover){.xm button:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--focus)}}
 @media(prefers-reduced-motion:no-preference){.xm button{transition:background-color .12s,border-color .12s}}
 @media(prefers-reduced-motion:reduce){.xm *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.xm .topbar,.xm .topbar .rowx{flex-wrap:nowrap;white-space:nowrap}
 .xm .topbar{padding:10px var(--pad)}
+.xm .topbar .tools{min-width:0}
+.xm .tools .muted{overflow:hidden;text-overflow:ellipsis}
+.xm .topbar button,.xm .topbar .brand{flex:none}
+.xm .compact-ip{display:none}
+.xm .xm-confirm.info strong:before{content:'IP';background:var(--tint);color:var(--pond);font-size:13px}
+.xm .xm-confirm.info .xm-detail{font-variant-numeric:tabular-nums;line-height:2.2}
 .xm .theme-btn{display:grid;place-items:center;padding:0;width:44px;color:var(--pond);border-color:var(--line);background:var(--panel)}
 .xm .theme-btn[aria-pressed=true] .moon,.xm .theme-btn[aria-pressed=false] .sun{display:none}
 .xm .titlex{font:700 21px/1.2 Arial;letter-spacing:-.7px;direction:ltr}
@@ -85,7 +104,7 @@ return view.extend({
 .xm .icon{width:18px;height:18px;vertical-align:middle;flex-shrink:0}
 .xm .modelx{font:700 13px monospace;letter-spacing:1px;color:var(--sub);border-inline-start:1px solid var(--line);padding-inline-start:12px}
 .xm .refreshx,.xm .exitip,.xm .report-btn{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;color:var(--pond);border-color:transparent}
-.xm .exits{min-width:0;justify-content:center;gap:6px}
+.xm .exits{flex:none;justify-content:center;gap:6px}
 .xm .exitip{background:var(--panel);color:var(--ink);min-width:155px;padding:6px 10px;justify-content:space-between}
 .xm .exitip b{font:600 13px/1.35 monospace}
 .xm .tunnelip{color:var(--ok);background:var(--positive)}
@@ -158,7 +177,14 @@ return view.extend({
 .xm th{background:var(--panel);color:var(--sub)}
 .xm .scrollx pre{font:13px/1.7 monospace;direction:ltr;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);color:var(--ink);padding:10px}
 .xm .pane>.muted{margin:8px 0 16px}.xm .pane>.notice{margin:12px 0}
-@container(max-width:1000px){
+@container(max-width:1020px){
+ .xm .topbar{padding-inline:12px;gap:8px}
+ .xm .topbar .rowx{gap:5px}
+ .xm .topbar .modelx{padding-inline-start:6px}
+ .xm .topbar .exitip{min-width:0;padding:6px 8px;gap:5px}
+ .xm .topbar .exitip b{font-size:12px}
+ .xm .topbar .refreshx,.xm .topbar .report-btn{padding-inline:6px;gap:5px}
+ .xm .topbar .titlex{font-size:18px}
  .xm .editor{grid-template-columns:minmax(0,1fr) 252px}
  .xm .rail,.xm .spectrum{padding:16px}
  .xm .tabsx button,.xm .tabsx button.on{font-size:13px;gap:4px}
@@ -168,11 +194,33 @@ return view.extend({
  .xm .editor{display:block}
  .xm .rail{border:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:20px}
  .xm .rail>.line{display:none}
- .xm .exits{order:3;flex:1 0 100%}.xm .exitip{flex:1}
  .xm .tabsx{grid-template-columns:repeat(4,1fr);padding:0}
  .xm .tabsx button:last-child{grid-column:span 2}
  .xm .tabsx button,.xm .tabsx button.on{padding-block:9px 6px}
  .xm .tile,.xm .sky,.xm .trend{padding-inline:15px}
+}
+@container(max-width:885px){
+ .xm .topbar .modelx,.xm .topbar .report-label{display:none}
+}
+@container(max-width:795px){
+ .xm .topbar .refresh-label,.xm .topbar .muted{display:none}
+}
+@container(max-width:660px){
+ .xm .topbar{padding:8px;gap:4px}
+ .xm .topbar .rowx{gap:3px}
+ .xm .topbar .exitip{min-width:44px;justify-content:center}
+ .xm .exitip b,.xm .simip .source-label{display:none}
+ .xm .compact-ip{display:inline}
+}
+@container(max-width:405px){
+ .xm .topbar .titlex{font-size:16px}
+ .xm .topbar .mark{width:22px}
+}
+@container(max-width:375px){
+ .xm .topbar .titlex{display:none}
+}
+@container(min-width:315px) and (max-width:375px){
+ .xm .topbar .modelx{display:inline;border:0;padding:0}
 }
 @container(max-width:675px){
  .xm table,.xm tbody{display:block}
@@ -191,11 +239,6 @@ return view.extend({
  .xm .tile:nth-child(2){border:0}
  .xm .rail{display:block}.xm .rail>.line{display:block}
  .xm .tabsx .icon{display:none}
- .xm .topbar{padding:9px 12px;gap:6px}
- .xm .modelx,.xm .topbar .muted{display:none}
- .xm .topbar .rowx{gap:6px}
- .xm .topbar .report-label{display:none}
- .xm .titlex{font-size:18px}
  .xm .pane:not(.editor),.xm .spectrum,.xm .rail,.xm .footx{padding:14px}
  .xm .freq .rowx{width:100%}.xm .freq select{flex:1 1 auto}
  .xm .modes{display:grid;grid-template-columns:repeat(3,1fr)}
@@ -207,7 +250,6 @@ return view.extend({
 @container(max-width:425px){
  .xm .tabsx button,.xm .tabsx button.on{font-size:12px;min-height:50px;padding:4px 3px 2px}
  .xm .tile .muted{font-size:12px;gap:4px}.xm .tile{padding-inline:10px}
- .xm .exitip{flex-basis:100%}.xm .refreshx,.xm .report-btn{padding-inline:5px}
 }
 `;
  function svg(to,cls,box,body){
@@ -217,15 +259,44 @@ return view.extend({
  }
  const paths=['M2 8h20M2 16h20M8 5v6M16 13v6','M7 21l5-13 5 13M9 17h6M6 4a8 8 0 000 10M18 4a8 8 0 010 10M12 7v2','M2 18a10 10 0 1120 0M12 16l6-7M6 12h1M12 8v1','M20 11a8 8 0 10-2 7M20 4v7h-7','M3 19v-2M9 19v-7M15 19V8M21 19V4','M12 3v17M5 13l7 7 7-7','M12 21V4M5 11l7-7 7 7'];
  function icon(to,i){let n=svg(to,'icon','0 0 24 24','<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'+paths[i]+'"/>');to.prepend(n);}
- const head=add(root,'div','spread topbar'),brand=add(head,'div','rowx');
+ function ask(title,message,action,{detail,destructive=false,info=false}={}){
+  if(!root.isConnected||root.querySelector('dialog[open]'))return Promise.resolve(false);
+  const dialog=add(root,'dialog',info?'xm-confirm info':'xm-confirm');
+  dialog.setAttribute('aria-labelledby','xm-confirm-title');
+  dialog.setAttribute('aria-describedby','xm-confirm-body');
+  add(dialog,'strong','',title).id='xm-confirm-title';
+  const body=add(dialog,'div','xm-question',message);
+  body.id='xm-confirm-body';
+  if(detail)add(body,'div','xm-detail',detail).dir='auto';
+  const row=add(dialog,'div','rowx');
+  button(row,action,()=>dialog.close('accept'),destructive?'primary destructive':'primary');
+  button(row,info?'بستن':'انصراف',()=>dialog.close()).autofocus=true;
+  return new Promise(resolve=>{
+   dialog.onclose=()=>{
+    dialog.remove();
+    resolve(root.isConnected&&dialog.returnValue==='accept');
+   };
+   dialog.showModal();
+  });
+ }
+ const head=add(root,'div','spread topbar'),brand=add(head,'div','rowx brand');
+ brand.setAttribute('aria-label','X28 5G Manager');
  svg(brand,'mark','0 0 32 32','<path fill="currentColor" d="M0 27L7 15h6L6 27zm9 0L20 8h6L15 27zm9 0 8-13h6l-8 13z"/><circle cx="11" cy="8" r="4" fill="#119582"/>');
  add(brand,'div','titlex','5G Manager');add(brand,'span','modelx','X28');
  const exits=add(head,'div','rowx exits');
  function pill(label,cls){
-  const b=button(exits,'',()=>checkIP(),'exitip '+cls);
-  add(b,'span','',label);const value=add(b,'b','num','…');value.setAttribute('aria-live','polite');
+  const b=button(exits,'',async()=>{
+   if(!value.getClientRects().length){
+    const ips=[sim,tunnelIP].filter(p=>!p.b.hidden).map(p=>p.source.textContent+'   ⁦'+p.value.textContent+'⁩');
+    if(!await ask('آدرس‌های IP عمومی',fresh.textContent,'بررسی دوباره',{detail:ips.join('\n'),info:true}))return;
+   }
+   checkIP();
+  },'exitip '+cls);
+  const source=add(b,'span','source-label',label);
+  if(cls==='simip')add(b,'span','compact-ip','IP');
+  const value=add(b,'b','num','…');value.setAttribute('aria-live','polite');
   b.title='بررسی دوبارهٔ IP عمومی با Cloudflare';
-  return {b,value};
+  return {b,value,source};
  }
  const srcNames={sim:'سیم‌کارت',wire:'کابل',wifi:'وای‌فای',none:'بدون مسیر'};
  const sim=pill('سیم‌کارت','simip'),tunnelIP=pill('VPN','tunnelip');
@@ -240,20 +311,23 @@ return view.extend({
   let data={};
   try{data=await publicIP()||{};}catch(e){}
   if(seq!==lookup)return;
-  if(data.source)sim.b.querySelector('span').textContent=srcNames[data.source];
+  if(data.source)sim.source.textContent=srcNames[data.source];
   sim.value.textContent=data.sim||'تلاش دوباره';
   tunnelIP.b.hidden=!data.enabled;
   tunnelIP.value.textContent=data.vpn||'نامشخص';
   const same=!!data.vpn&&data.vpn===data.sim;
   tunnelIP.b.classList.toggle('same',same);
   tunnelIP.b.title=same?'هر دو مسیر یک IP دارند. قوانین مسیر را بررسی کنید.':'IP مسیر VPN • بررسی دوباره با Cloudflare';
+  for(const p of [sim,tunnelIP])p.b.setAttribute('aria-label','آدرس IP '+p.source.textContent+' '+p.value.textContent);
   sim.b.disabled=tunnelIP.b.disabled=false;
  }
  checkIP();
  const themeKey='x28.manager.theme';
  let chartColors;
- const tools=add(head,'div','rowx'),fresh=add(tools,'span','muted');
- icon(button(tools,'تازه‌سازی',()=>{checkIP();refresh(true);},'refreshx'),3);
+ const tools=add(head,'div','rowx tools'),fresh=add(tools,'span','muted');
+ const reload=button(tools,'',()=>{checkIP();refresh(true);},'refreshx');
+ reload.title='تازه‌سازی';reload.setAttribute('aria-label','تازه‌سازی');
+ icon(reload,3);add(reload,'span','refresh-label','تازه‌سازی');
  const reportButton=button(tools,'',report,'report-btn');
  reportButton.title='گزارش خطا';reportButton.setAttribute('aria-label','گزارش خطا');
  svg(reportButton,'icon','0 0 24 24','<path d="M12 3 2 21h20L12 3zm0 6v5m0 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>');
@@ -303,7 +377,7 @@ return view.extend({
   try{
    const module=await L.require('x28-manager.messages');
    inbox.textContent='';
-   if(!inbox.hidden)mail=module.mount(inbox,{add,button,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
+   if(!inbox.hidden)mail=module.mount(inbox,{add,button,ask,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
   }catch(e){diagnostics.exception(e,'messages');inbox.textContent='بارگیری پیام‌ها انجام نشد. صفحه را تازه کنید.';}
   finally{opening=false;}
  }
@@ -318,7 +392,7 @@ return view.extend({
   try{
    const module=await L.require('x28-manager.vpn');
    tunnel.textContent='';
-   if(!tunnel.hidden)vpn=module.mount(tunnel,{add,button,checkIP,installer,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
+   if(!tunnel.hidden)vpn=module.mount(tunnel,{add,button,ask,checkIP,installer,canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running'});
   }catch(e){diagnostics.exception(e,'vpn');tunnel.textContent='بارگیری VPN انجام نشد. صفحه را تازه کنید.';}
   finally{openingVPN=false;}
  }
@@ -346,16 +420,16 @@ return view.extend({
    if(!uplink){
     const m=await L.require('x28-manager.uplink');
     upstream.textContent='';
-    uplink=m.mount(upstream,{add,button,show,cell:()=>({plmn:s.config?.plmn,mode:s.policy?.nr||(s.policy?.original?'prefer':s.config?.netmode)}),radio:()=>radio,
+    uplink=m.mount(upstream,{add,button,ask,show,cell:()=>({plmn:s.config?.plmn,mode:s.policy?.nr||(s.policy?.original?'prefer':s.config?.netmode)}),radio:()=>radio,
      canWrite:()=>writable&&ready&&!waiting&&!s.trial&&s.tune!=='running',
      changed:()=>{refresh(false);checkIP();},
-     applyRadio:(plmn,mode)=>{
+     applyRadio:async(plmn,mode)=>{
       if(!ready||waiting||s.trial||s.switching||s.scanning||!s.config)return;
       if(!radio.experimental&&['sa','nsa','both','prefer'].includes(mode))return tell(errors.experimental,'warn');
       const old=draft,original=base;loadConfig();draft.plmn=plmn;draft.mode=mode;
       if(mode==='sa'||mode==='5g')draft.celllock='';
-      drawForm();start();
-      if(!waiting){draft=old;base=original;drawForm();}
+      drawForm();
+      if(!await start()){draft=old;base=original;drawForm();}
      }});
    }
    if(!upstream.hidden)await uplink.refresh();
@@ -479,7 +553,7 @@ return view.extend({
   picks[0].textContent=labels[draft.mode];
   summary.textContent='پس از اعمال، ۱۵۰ ثانیه برای تأیید اتصال فرصت دارید.';
  }
- function start(){
+ async function start(){
   if(!draft||!s.config)return;
   if(!checkCell()){show(0);lock.focus();return;}
   const experimental=!!(s.policy.nr||s.policy.original||['sa','nsa','both','prefer'].includes(draft.mode));
@@ -490,8 +564,13 @@ return view.extend({
    info.push(p.toUpperCase()+' • '+({none:'آزاد',allow:'مجاز',deny:'غیرمجاز'})[how]+' '+bands.join(', '));
   }
   info.push('قفل سلول • '+(draft.celllock||'خاموش'));
-  if(!window.confirm(info.join('\n')+'\nاتصال موقتاً قطع می‌شود. تا ۱۵۰ ثانیه فرصت دارید اینترنت را بررسی و تنظیمات را تأیید کنید. در غیر این صورت پنل برای بازگشت اقدام می‌کند.'+(experimental?'\nکنترل آزمایشی روی دستگاه واقعی تست نشده است. ماسک اولیه NR مستقیماً خوانده نمی‌شود. اگر سابقه‌ای در پنل نباشد، بازگشت هر دو حالت را مجاز می‌کند. فقط با دسترسی محلی ادامه دهید.':'')))return;
-  act('trial',JSON.stringify(Object.assign({},draft,{base,experimental})));
+  const payload=JSON.stringify({...draft,base,experimental});
+  const message='اتصال موقتاً قطع می‌شود. تا ۱۵۰ ثانیه فرصت دارید اینترنت را بررسی و تنظیمات را تأیید کنید. در غیر این صورت پنل برای بازگشت اقدام می‌کند.'+
+   (experimental?'\nکنترل آزمایشی روی دستگاه واقعی تست نشده است. ماسک اولیه NR مستقیماً خوانده نمی‌شود. اگر سابقه‌ای در پنل نباشد، بازگشت هر دو حالت را مجاز می‌کند. فقط با دسترسی محلی ادامه دهید.':'');
+  if(!await ask('آزمایش تنظیمات شبکه',message,'شروع آزمایش',{detail:info.join('\n')}))return;
+  if(apply.disabled||s.switching||s.scanning)return tell(errors.busy,'warn');
+  act('trial',payload);
+  return true;
  }
  heading(cells,'سلول‌های قابل مشاهده');
  const columnNames=['وضعیت','باند','ARFCN','PCI','RSRP','RSRQ','انتخاب'];
@@ -553,8 +632,10 @@ return view.extend({
  add(advanced,'div','muted','ابزار داخلی X28 اپراتورها، حالت خودکار، 4G و باندهای تکی و دوتایی LTE را مقایسه و نتیجه را خودکار اعمال می‌کند. باندهای مستقل NR و حالت‌های SA و NSA در این آزمون نیستند.');
  const warning='این آزمون رومینگ را روشن می‌کند، قفل‌ها را پاک می‌کند و چند بار اینترنت را قطع می‌کند. ممکن است تا ۳۰ دقیقه طول بکشد و در هر مرحله حدود ۲۰۰ مگابایت یا بیشتر مصرف کند. تایمر ۱۵۰ ثانیه‌ای شامل این آزمون نمی‌شود.';
  add(advanced,'div','notice',warning);const tuneInfo=add(advanced,'div','muted'),tuneBar=add(advanced,'div','rowx');
- const tuneButtons=['start','stop','restore'].map((k,i)=>button(tuneBar,['شروع آزمون','توقف و بازگشت','بازیابی قبل از آزمون'][i],()=>{
-  if(window.confirm(i?'تنظیمات پیش از آزمون بازیابی و WAN مجدداً متصل شود؟':warning+'\nشروع شود؟'))act('tune',k);
+ const tuneButtons=['start','stop','restore'].map((k,i)=>button(tuneBar,['شروع آزمون','توقف و بازگشت','بازیابی قبل از آزمون'][i],async()=>{
+  const ok=await ask(['آزمون خودکار باندها','توقف آزمون','بازیابی تنظیمات شبکه'][i],
+   i?'تنظیمات پیش از آزمون بازیابی و WAN دوباره متصل می‌شود.':warning,i?'تأیید و بازیابی':'تأیید و شروع');
+  if(ok&&!tuneButtons[i].disabled)act('tune',k);
  },i?'':'primary'));
  const scores=add(add(advanced,'div','scrollx'),'pre');
  function plot(){
@@ -627,7 +708,6 @@ return view.extend({
  }
  async function refresh(full){
   if(polling||waiting||document.hidden||mail&&mail.busy())return;
-  lastPoll=Date.now();
   polling=true;
   try{
    const collect=monitor&&!resources.hidden;
@@ -675,29 +755,16 @@ return view.extend({
  }
  show(0);enableEditor(false);tuneButtons.forEach(b=>b.disabled=true);
  if(!writable)tell('دسترسی شما فقط برای مشاهده است.');
- // The 2 s tick is local. Network work only runs when a reading is due.
- function active(){
-  const paused=Date.now()-lastUse>=120000;
-  lastUse=Date.now();
-  if(paused && !s.trial && s.tune!=='running')refresh(true);
- }
- for(const event of ['pointerdown','keydown','wheel'])root.addEventListener(event,active,{passive:true});
+ // Keep a visible dashboard live even when nobody touches the screen.
+ // Skip a tick instead of queueing requests behind a slow modem read.
  poll.add(()=>{
-  if(document.hidden||!root.isConnected||waiting||polling||reading)return;
-  const now=Date.now();
-  if(!s.trial&&!s.switching&&!s.scanning&&s.tune!=='running'&&now-lastUse>=120000){
-   if(monitor&&!resources.hidden)monitor.pause();
-   fresh.textContent='به‌روزرسانی متوقف است';
-   return;
-  }
+  if(!root.isConnected||document.hidden||waiting||polling||reading||installer.busy())return;
   if(mail&&!inbox.hidden){
    if(mail.busy())return;
    mail.poll();
   }
-  const warmup=monitor&&!resources.hidden&&monitor.warming();
-  if(now-lastPoll<(warmup?1400:s.trial?3700:9700))return;
-  return refresh(now-lastRadio>=(s.trial?19500:59500));
- },2);
+  return refresh(true);
+ },3);
  refresh(true);
  installer.check();
  return root;

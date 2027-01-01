@@ -36,7 +36,7 @@ function decode(raw){
 }
 return baseclass.extend({
  mount:function(host,helpers){
-  const {add,button,canWrite}=helpers;
+  const {add,button,ask,canWrite}=helpers;
   add(host,'style').textContent=`
   .xm .mail{display:grid;grid-template-columns:minmax(200px,30%) minmax(0,1fr);border:1px solid var(--line);margin-top:16px;border-radius:6px;overflow:hidden}
   .xm .threads{border-left:1px solid var(--line);background:var(--panel);max-height:475px;overflow:auto}
@@ -100,9 +100,10 @@ return baseclass.extend({
    const next=key(normalize()),redraw=groups.has(selection)||groups.has(next)||!selection!==!next;
    selection=next;limit=30;if(redraw)draw(true);update();
   };
-  function choose(k){
+  async function choose(k){
    if(sending)return;
-   if(text.value&&k!==selection&&!window.confirm('متن ارسال‌نشده پاک شود؟'))return;
+   if(text.value&&k!==selection&&!await ask('تغییر گفت‌وگو','متن ارسال‌نشدهٔ این گفت‌وگو پاک می‌شود.','پاک کردن متن',{destructive:true}))return;
+   if(k&&!groups.has(k))return;
    if(k!==selection)text.value='';
    issue.hidden=true;to.removeAttribute('aria-invalid');selection=k;to.value=k?groups.get(k).number:'';limit=30;draw(true);update();
    if(!k)to.focus();else text.focus();
@@ -154,7 +155,8 @@ return baseclass.extend({
   async function sendSMS(){
    const n=normalize(),body=text.value;
    if(sending||send.disabled||!dialable(n)||!body.trim()||!canWrite())return;
-   if(!window.confirm('ارسال پیامک به شمارهٔ زیر با هزینهٔ سیم‌کارت؟\n'+n+'\n\n'+body))return;
+   if(!await ask('ارسال پیامک','هزینهٔ ارسال به شمارهٔ ⁦'+n+'⁩ از سیم‌کارت کسر می‌شود.','تأیید و ارسال',{detail:body}))return;
+   if(sending||!canWrite()||send.disabled||n!==normalize()||body!==text.value)return;
    sending=true;update();note('در حال ارسال…');
    try{
     const r=await sms(['send',n,body]);if(!r.ok)throw Error();
@@ -171,7 +173,8 @@ return baseclass.extend({
    if(replyToken?!/^\d{1,12}$/.test(code):!/^\*(?=[\d*]*\d)[\d*]+#$/.test(code)){
     note(replyToken?'شمارهٔ گزینه را بنویسید.':'کد باید با ستاره شروع و با مربع تمام شود.',true);return;
    }
-   if(!window.confirm('این درخواست به اپراتور ارسال شود؟ ممکن است هزینه داشته باشد.\n'+code))return;
+   if(!await ask('درخواست USSD','ارسال این درخواست به اپراتور ممکن است هزینه داشته باشد.','تأیید و ارسال',{detail:code}))return;
+   if(executing||run.disabled||!canWrite()||code!==digits(input.value.trim()))return;
    executing=true;update();note('');answer.textContent='در انتظار پاسخ شبکه…';
    try{
     const r=await request(code,replyToken);

@@ -1,5 +1,7 @@
 #!/bin/sh
 [ -z "$IPKG_INSTROOT" ] || exit 0
+# The updater still holds the radio lock until opkg returns.
+[ "$1" != upgrade ] || exit 0
 [ "$1" != remove ] || rm -f /etc/x28-manager.time
 rm -f /tmp/luci-indexcache* /tmp/x28-manager.result /tmp/x28-manager.lock
 /etc/init.d/rpcd reload

@@ -1,4 +1,5 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {decide,openPreview}=require('./panel.cjs');
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
  try{
@@ -7,7 +8,7 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   p.setDefaultTimeout(4200);
   const errors=[];p.on('pageerror',e=>errors.push(String(e)));
   const btn=(name)=>p.getByRole('button',{name,exact:true});
-  await p.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
+  await openPreview(p);
   await btn('VPN').click();
   await p.getByText('VPN خاموش است').waitFor();
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -22,10 +23,10 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
    await btn('ذخیرهٔ کانفیگ').click();
    assert.equal(await link.inputValue(),'');assert.equal(await p.locator('#xm-vserver').inputValue(),'n2');
    assert.equal(await p.evaluate(()=>vpnState.enabled),false);
-   p.once('dialog',d=>d.dismiss());await btn('روشن کردن VPN').click();assert.equal(await p.evaluate(()=>vpnState.enabled),false);
-   p.on('dialog',d=>d.accept());await btn('روشن کردن VPN').click();
+   await decide(p,btn('روشن کردن VPN'),false);assert.equal(await p.evaluate(()=>vpnState.enabled),false);
+   await decide(p,btn('روشن کردن VPN'));
    await p.getByText('هستهٔ VPN در حال اجراست').waitFor();
-   await btn('خاموش کردن VPN').click();await p.getByText('VPN خاموش است').waitFor();
+   await decide(p,btn('خاموش کردن VPN'));await p.getByText('VPN خاموش است').waitFor();
    assert.equal(await p.evaluate(()=>JSON.stringify(localStorage).includes('vpn.example.org')),false);
    await p.evaluate(()=>{vpnState.nodes=[];vpnState.enabled=true;vpnState.running=false;});
    await btn('بررسی وضعیت').click();assert(await btn('خاموش کردن VPN').isEnabled());

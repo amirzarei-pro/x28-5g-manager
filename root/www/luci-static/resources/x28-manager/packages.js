@@ -10,7 +10,7 @@ const install=diagnostics.declare({object:'x28.manager',method:'install_engine',
 const status=diagnostics.declare({object:'x28.manager',method:'install_status',params:['id'],nobatch:true,reject:true});
 const messages={
  busy:'مودم مشغول است. ابتدا آزمایش یا تغییر در حال اجرا را تمام کنید.',
- prepare:'ابتدا محدودیت آزمایشی NR را بازنشانی و تأیید کنید و تونل‌های کمکی VPN را متوقف کنید.',
+ prepare:'ابتدا تونل‌های کمکی VPN را متوقف کنید. تنظیمات آن‌ها حفظ می‌شود.',
  changed:'نسخه یا فایل انتشار تغییر کرده است. برای بررسی دوباره صفحه را تازه کنید.',
  download:'دانلود انجام نشد. اینترنت و ساعت مودم و دسترسی به GitHub را بررسی کنید.',
  checksum:'هش فایل با انتشار مطابقت ندارد. نصب متوقف شد.',
@@ -70,7 +70,7 @@ return baseclass.extend({
   let running=false;
   dialog.oncancel=e=>{if(running)e.preventDefault();};
 
-  async function prompt(release,engine,refresh){
+  async function showInstall(release,engine,refresh){
    const method=release?'install_update':'install_engine';
    const allowed=writable&&await access('ubus','x28.manager',method).then(r=>r?.access===true,()=>false);
    if(!root.isConnected||root.querySelector('dialog[open]'))return;
@@ -83,7 +83,7 @@ return baseclass.extend({
      add(row,'span','',label);
      add(row,'b','num',value);
     }
-    desc.textContent='بستهٔ پنل از GitHub دریافت و روی مودم نصب می‌شود. پیش از ارتقا از تنظیمات پشتیبان بگیرید.';
+    desc.textContent='بستهٔ پنل از GitHub دریافت می‌شود. تنظیمات ذخیره‌شده، از جمله حالت NR، حفظ می‌شوند. پیش از ارتقا پشتیبان بگیرید.';
    }else{
     desc.textContent=engine.id==='mihomo'?'نسخهٔ 1.19.36 از GitHub دریافت و روی مودم نصب شود؟ حجم دانلود حدود ۲۳ مگابایت است.':
      'هستهٔ '+engine.name+' و وابستگی‌های آن از مخازن نرم‌افزار مودم دریافت و نصب شوند؟';
@@ -129,11 +129,12 @@ return baseclass.extend({
    dialog.showModal();
   }
   return {
+   busy:()=>running,
    async check(){
     const release=await checkRelease().catch(()=>null);
-    if(release?.version&&release.digest&&release.current)await prompt(release);
+    if(release?.version&&release.digest&&release.current)await showInstall(release);
    },
-   engine:(engine,refresh)=>prompt(null,engine,refresh)
+   engine:(engine,refresh)=>showInstall(null,engine,refresh)
   };
  }
 });

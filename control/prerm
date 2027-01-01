@@ -4,11 +4,14 @@ if [ -e /etc/x28-uplink-trial/id ] || [ -e /tmp/x28-wlan/pending ] || [ -e /etc/
  echo "Finish or undo the active trial or Auto-tune first." >&2
  exit 1
 fi
-if [ -s /etc/x28-manager.policy ]; then
+if [ "$1" != upgrade ] && [ -s /etc/x28-manager.policy ]; then
  echo "Reset NR policy and preference in 5G Manager and confirm before removing." >&2
  exit 1
 fi
 if [ -d /tmp/x28-tunnels ]; then echo "Stop external VPN profiles first." >&2; exit 1; fi
+# opkg calls the old prerm before installing the new package. Keep the
+# boot recovery services enabled across upgrades, including a failed one.
+[ "$1" != upgrade ] || exit 0
 /etc/init.d/x28-tunnels disable
 /etc/init.d/x28-manager disable
 /etc/init.d/x28-clock disable

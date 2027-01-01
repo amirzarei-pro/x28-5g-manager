@@ -1,4 +1,5 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {openPreview}=require('./panel.cjs');
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
  try{
@@ -6,9 +7,9 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   const p=await browser.newPage({viewport:{width,height:1190}});
   const errors=[];p.on('pageerror',e=>errors.push(String(e)));p.setDefaultTimeout(3000);
   await p.addInitScript(()=>{window.fakeTime=1000000;Date.now=()=>fakeTime;window.setInterval=f=>{window.tick=f;return 1;};});
-  await p.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
+  await openPreview(p);
   const button=name=>p.getByRole('button',{name,exact:true});
-  const step=n=>p.evaluate(async n=>{for(let i=0;i<n;i++){fakeTime+=2000;await tick();}},n);
+  const step=n=>p.evaluate(async n=>{for(let i=0;i<n;i++){fakeTime+=3000;await tick();}},n);
   await p.locator('.xm .tech').waitFor();await step(6);
   assert.equal(await p.evaluate(()=>resourceSamples),0);
   await button('منابع').click();await p.locator('.rsoc_max').waitFor();
@@ -22,10 +23,11 @@ const {chromium}=require('playwright-core'),path=require('path'),assert=require(
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.mouse.move(0,0);await p.evaluate(()=>document.fonts.ready);
   await p.locator('.xm').screenshot({path:'dist/res'+width+'.png',animations:'disabled'});
-  await step(5);assert.equal(await p.evaluate(()=>resourceSamples),3);
-  await button('شبکه و باندها').click();await step(10);assert.equal(await p.evaluate(()=>resourceSamples),3);
-  await button('منابع').click();await step(65);const count=await p.evaluate(()=>resourceSamples);await step(9);
-  assert.equal(await p.evaluate(()=>resourceSamples),count);
+  await step(5);assert.equal(await p.evaluate(()=>resourceSamples),7);
+  await button('شبکه و باندها').click();await step(10);assert.equal(await p.evaluate(()=>resourceSamples),7);
+  await button('منابع').click();await step(42);let count=await p.evaluate(()=>resourceSamples);await step(9);
+  assert.equal(await p.evaluate(()=>resourceSamples),count+9);
+  count+=9;
   await p.evaluate(()=>Object.defineProperty(document,'hidden',{value:true}));
   await p.evaluate(()=>document.querySelector('.xm').dispatchEvent(new Event('wheel')));await step(10);
   assert.equal(await p.evaluate(()=>resourceSamples),count);

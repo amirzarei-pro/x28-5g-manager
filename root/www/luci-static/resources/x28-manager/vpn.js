@@ -52,7 +52,7 @@ const errors={
  failed:'نتیجه مشخص نیست. پیش از تکرار، وضعیت را تازه کنید.'
 };
 return baseclass.extend({
- mount:function(host,{add,button,canWrite,checkIP,installer}){
+ mount:function(host,{add,button,ask,canWrite,checkIP,installer}){
   let state=null,busy=false;
   add(host,'style').textContent=`
    .xm .vpgrid{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:24px}
@@ -232,7 +232,10 @@ return baseclass.extend({
     add(detail,'b','',f.name).dir='auto';
     add(detail,'small','muted',f.count+' سرور');
     button(line,'به‌روزرسانی',()=>apply('sync',f.id));
-    button(line,'حذف',()=>{if(confirm('اشتراک «'+f.name+'» و سرورهای استفاده‌نشدهٔ آن حذف شوند؟ سرورهای انتخاب‌شده باقی می‌مانند.'))apply('unsubscribe',f.id);},'xremove');
+    button(line,'حذف',async()=>{
+     if(await ask('حذف اشتراک','اشتراک و سرورهای استفاده‌نشدهٔ آن حذف می‌شوند. سرورهای انتخاب‌شده باقی می‌مانند.',
+      'حذف اشتراک',{detail:f.name,destructive:true}))await apply('unsubscribe',f.id);
+    },'xremove');
    }
   }
   function invalid(field,message){
@@ -585,7 +588,13 @@ return baseclass.extend({
     if(!/^(?:vless|vmess|trojan|ss|hy2|hysteria2|wireguard|tuic):\/\/.+$/i.test(link)||/[\r\n]/.test(link))return invalid(raw,errors.link);
     return run(action,link.replace(/^[A-Za-z0-9]+/,s=>s.toLowerCase()));
    }
-   if(confirm(action==='on'?(wifiChange()?'برای جداسازی یا ادغام شبکه‌ها، وای‌فای موقتاً قطع و IP داخلی تغییر می‌کند. پس از اتصال مجدد تا ۱۵۰ ثانیه تغییر را تأیید کنید.\n':'')+(edited()?'قوانین جدید روی همهٔ دستگاه‌ها اعمال می‌شود و اتصال ممکن است لحظه‌ای قطع شود.\n':'')+'سرور اصلی «'+select.selectedOptions[0].textContent+'» و مسیرهای انتخابی اعمال شوند؟ اگر سرور کار نکند، اینترنت ممکن است قطع شود.':'VPN خاموش شود؟ دستگاه‌ها دوباره مستقیم به منبع فعال اینترنت وصل می‌شوند.'))return run(action);
+   const on=action==='on',id=select.value;
+   const message=on?(wifiChange()?'برای جداسازی یا ادغام شبکه‌ها، وای‌فای موقتاً قطع و IP داخلی تغییر می‌کند. پس از اتصال مجدد تا ۱۵۰ ثانیه تغییر را تأیید کنید.\n':'')+
+    (edited()?'قوانین جدید روی همهٔ دستگاه‌ها اعمال می‌شود و اتصال ممکن است لحظه‌ای قطع شود.\n':'')+
+    'اگر سرور انتخابی کار نکند، اینترنت ممکن است قطع شود.':'دستگاه‌ها دوباره مستقیم به منبع فعال اینترنت وصل می‌شوند.';
+   const ok=await ask(on?'اعمال تنظیمات VPN':'خاموش کردن VPN',message,on?'تأیید و اعمال':'خاموش کردن',
+    {detail:on?'سرور اصلی • '+select.selectedOptions[0].textContent:'',destructive:!on});
+   if(ok&&(!on||(id===select.value&&canWrite())))return run(action);
   }
   function refresh(){return run();}
   refresh();

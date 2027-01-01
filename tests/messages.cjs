@@ -1,20 +1,23 @@
-const {chromium}=require('playwright-core'),path=require('path'),assert=require('assert').strict;
+const {decide,openPreview}=require('./panel.cjs');
+const {chromium}=require('playwright-core'),assert=require('assert').strict;
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
  try{for(const w of [1150,390,340]){
   const page=await b.newPage({viewport:{width:w,height:950}});page.setDefaultTimeout(3200);
   const bad=[];page.on('pageerror',e=>bad.push(e.message));
-  page.on('request',r=>{if(!/^(file:|data:)/.test(r.url()))bad.push('external request')});
   const btn=(name)=>page.getByRole('button',{name,exact:true});
-  await page.goto('file://'+path.resolve('dist/X28-5G-Manager-preview.html'));
+  await openPreview(page);
+  page.on('request',r=>{if(!/^(file:|data:)/.test(r.url()))bad.push('external request')});
   await page.evaluate(()=>{window.n=0;const initial=fs.exec;fs.exec=(...a)=>{window.n++;return initial(...a);};});
   await btn('پیام‌ها').click();await page.locator('.threads button').nth(1).click();
   assert.equal(await page.locator('.bubble').count(),2);
   assert.equal(await page.evaluate(()=>window.n),1);
   await page.locator('textarea').fill('سلام، پیام آزمایشی');
+  await decide(page,btn('＋ پیام جدید'),false);
+  assert.equal(await page.locator('textarea').inputValue(),'سلام، پیام آزمایشی');
   await page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().map(a=>a.finished));});
   await page.screenshot({path:'dist/messages'+w+'.png',fullPage:true});
-  const click=async(name,accept)=>{page.once('dialog',d=>accept?d.accept():d.dismiss());await btn(name).click()};
+  const click=(name,accept)=>decide(page,btn(name),accept);
   await click('ارسال پیامک',false);assert.equal(await page.evaluate(()=>window.n),1);
   await click('ارسال پیامک',true);await page.getByText('سلام، پیام آزمایشی',{exact:true}).waitFor();assert.equal(await page.locator('.bubble').count(),3);
   await btn('＋ پیام جدید').click();await page.locator('#xm-to').fill('۰۹۱۲۰۰۰۰۰۰۱');await page.locator('textarea').fill('<img onerror=alert()>');await click('ارسال پیامک',true);

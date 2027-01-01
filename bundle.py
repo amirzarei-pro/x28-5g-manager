@@ -14,6 +14,10 @@ guide = root / 'docs/INSTALL-fa.md'
 if ipk.name not in guide.read_text(encoding='utf-8'):
     raise SystemExit('The install guide and the IPK version disagree.')
 archive = dist / f'x28-manager-v{version}-offline.zip'
+helper = dist / 'upgrade-from-0.16.sh'
+template = (root / 'tools/upgrade-from-0.16.sh.in').read_text(encoding='utf-8')
+helper.write_text(template.replace('@REVISION@', revision).replace(
+    '@SHA256@', hashlib.sha256(ipk.read_bytes()).hexdigest()), encoding='utf-8')
 
 
 def checksums(paths):
@@ -28,9 +32,9 @@ def add(z, name, data):
 
 
 with ZipFile(archive, 'w') as z:
-    for item in [ipk, preview, guide, root / 'LICENSE', root / 'root/usr/share/x28-manager/OFL.txt']:
+    for item in [ipk, preview, helper, guide, root / 'LICENSE', root / 'root/usr/share/x28-manager/OFL.txt']:
         add(z, item.name, item.read_bytes())
-    add(z, 'SHA256SUMS', checksums([ipk, preview]).encode())
+    add(z, 'SHA256SUMS', checksums([ipk, preview, helper]).encode())
 
-(dist / 'SHA256SUMS').write_bytes(checksums([ipk, preview, archive]).encode())
+(dist / 'SHA256SUMS').write_bytes(checksums([ipk, preview, helper, archive]).encode())
 print(archive.name, archive.stat().st_size, 'bytes')

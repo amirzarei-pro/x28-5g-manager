@@ -97,17 +97,16 @@ return baseclass.extend({
   const ram=pool('حافظهٔ موقت · RAM','rram'),flash=pool('فضای ذخیره‌سازی · Overlay','rflash');
   const foot=add(section,'div','spread muted rfoot'),uptime=add(foot,'span');
   add(foot,'span','','مصرف CPU میانگین فاصلهٔ بین دو خوانش است.');
-  let prev,clock0,warm;
+  let prev,clock0;
   function reset(){
-   prev=null;clock0=null;warm=true;
+   prev=null;clock0=null;
    state.className='rstate';state.textContent='در حال اندازه‌گیری…';
    total.textContent='—';mhz.textContent='—';uptime.textContent='';
    for(const row of rows.values()){row.use.textContent=row.heat.textContent='—';row.bar(null);}
    for(const node of Object.values(sensors))node.textContent='—';
    ram(null);flash(null);
   }
-  function failed(){reset();warm=false;state.textContent='اطلاعات منابع در دسترس نیست';}
-  function pause(){if(prev){prev=null;warm=true;state.className='rstate';state.textContent='آخرین نمونه · به‌روزرسانی متوقف است';}}
+  function failed(){reset();state.textContent='اطلاعات منابع در دسترس نیست';}
   function paint(data,clock){
    if(!data?.cpu?.cpu){failed();return;}
    if(clock<clock0||clock-clock0>30)prev=null;
@@ -124,11 +123,11 @@ return baseclass.extend({
    }
    ram(data.ram);flash(data.flash);
    uptime.textContent=finite(clock)?'زمان روشن بودن مودم  '+Math.floor(clock/86400)+' روز و '+Math.floor(clock/3600)%24+' ساعت و '+Math.floor(clock/60)%60+' دقیقه':'';
-   warm=!prev;
+   const warm=!prev;
    prev=data.cpu;clock0=clock;
    state.className='rstate live';
    state.textContent=warm?'در حال اندازه‌گیری CPU…':'آخرین خوانش  '+new Date().toLocaleTimeString('fa-IR');
   }
-  return {reset,paint,failed,pause,warming:()=>warm};
+  return {reset,paint,failed};
  }
 });

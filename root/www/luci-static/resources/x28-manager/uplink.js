@@ -16,7 +16,7 @@ const names={sim:'سیم‌کارت',wire:'کابل LAN 1',wifi:'وای‌فای
 const kinds={none:'باز',psk2:'WPA2',sae:'WPA3','sae-mixed':'WPA2/3','psk-mixed':'WPA/WPA2',unsupported:'ناسازگار'};
 const list=a=>Array.isArray(a)?a:[];
 return baseclass.extend({
- mount(host,{add,button,cell,radio,applyRadio,show,canWrite,changed}){
+ mount(host,{add,button,ask,cell,radio,applyRadio,show,canWrite,changed}){
   let state,locked=false,timer,selected,mode,order=[],chosen='',version=0;
   add(host,'style').textContent=`
    .xm .upl{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:26px;align-items:start}
@@ -69,7 +69,9 @@ return baseclass.extend({
   const actions=add(side,'div','rowx');
   const use=button(actions,'انتخاب وای‌فای',()=>chooseWifi());
   const forget=button(actions,'حذف شبکه',async()=>{
-   if(chosen&&confirm('شبکه و رمز ذخیره‌شده حذف شود؟'))await request({action:'forget',profile:chosen});
+   const profile=chosen;
+   if(profile&&await ask('حذف شبکهٔ وای‌فای','شبکه و رمز ذخیره‌شدهٔ آن حذف می‌شوند.','حذف شبکه',
+    {detail:saved.selectedOptions[0]?.textContent,destructive:true}))await request({action:'forget',profile});
   });
   const hint=add(side,'div','muted','دریافت اینترنت و پخش وای‌فای روی یک باند، کانال مشترک دارند.');
   const results=add(side,'div','ures'),form=add(side,'div','uform');form.hidden=true;
@@ -90,7 +92,7 @@ return baseclass.extend({
   const cellular=add(side,'div','uline'),top=add(cellular,'div','spread');
   add(top,'h3','','شبکهٔ سیم‌کارت');
   button(top,'اسکن اپراتورها',async()=>{
-   if(confirm('جست‌وجوی اپراتورها ممکن است اینترنت سیم‌کارت را تا چند دقیقه قطع کند. اسکن شروع شود؟'))await request({action:'operators',confirm:true});
+   if(await ask('جست‌وجوی اپراتورها','اسکن ممکن است اینترنت سیم‌کارت را تا چند دقیقه قطع کند.','شروع اسکن'))await request({action:'operators',confirm:true});
   });
   const opSummary=add(cellular,'div','muted'),op=field(cellular,'اپراتور'),rat=field(cellular,'حالت شبکه');
   for(const [k,n] of Object.entries({auto:'خودکار 4G / 5G','4g':'فقط 4G','5g':'فقط 5G',sa:'5G SA',nsa:'5G NSA',both:'بازنشانی NR',prefer:'اولویت 5G'}))option(rat,k,n);
@@ -180,7 +182,7 @@ return baseclass.extend({
   }
   function again(){
    clearTimeout(timer);
-   if(state?.trial||state?.scan==='running')timer=setTimeout(()=>{if(!host.hidden&&!document.hidden)refresh(false);else if(!host.hidden)again();},5000);
+   if(state?.trial||state?.scan==='running')timer=setTimeout(()=>{if(!host.hidden&&!document.hidden)refresh(false);else if(!host.hidden)again();},3000);
   }
   async function refresh(reset=true){
    if(locked||host.hidden)return;
@@ -234,14 +236,15 @@ return baseclass.extend({
    }finally{if(seq===version)scanBtn.disabled=false;}
   }
   band.onchange=()=>{version++;clear();results.textContent='';hint.textContent='';scanBtn.disabled=false;};
-  function commit(free=false){
+  async function commit(free=false){
    const wire=order.includes('wire')&&!state.reserved;
    const lines=[order.map(k=>names[k]).join(' ← '),'این تغییر ممکن است اتصال را لحظه‌ای قطع کند. ۱۵۰ ثانیه برای تأیید فرصت دارید.'];
    if(wire)lines.push('ابتدا از LAN 1 جدا شوید. پس از جدا شدن این پورت از شبکهٔ داخلی، کابل اینترنت را وصل کنید. قبل از بازگشت، کابل ورودی را بکشید.');
    if(order.includes('wifi'))lines.push('کانال وای‌فای تغییر می‌کند و ممکن است هر دو باند موقتاً قطع شوند.');
    if(mode==='auto'||order[0]!=='sim')lines.push('این حالت برای IPv4 است. مسیر پیش‌فرض IPv6 سیم‌کارت غیرفعال می‌شود.');
    if(free)lines.push('LAN 1 دوباره به شبکهٔ داخلی اضافه می‌شود.');
-   if(confirm(lines.join('\n')))request({action:'apply',mode,order,profile:chosen,release:free,takePort:wire,confirm:true});
+   const input={action:'apply',mode,order:[...order],profile:chosen,release:free,takePort:wire,confirm:true};
+   if(await ask('تغییر منبع اینترنت',lines.slice(1).join('\n'),'شروع آزمایش',{detail:lines[0]}))await request(input);
   }
   return {refresh,leave(){clearTimeout(timer);version++;clear();if(scanBtn.disabled)hint.textContent='';scanBtn.disabled=false;},busy:()=>locked};
  }

@@ -77,9 +77,7 @@ local function blocked(update)
   if fs.access(p) then return err('busy') end
  end
  if read('/tmp/x28-plmn-scan.state'):match('^running') then return err('busy') end
- if update and (fs.access('/tmp/x28-tunnels') or (fs.stat('/etc/x28-manager.policy','size') or 0)>0) then
-  return err('prepare')
- end
+ if update and fs.access('/tmp/x28-tunnels') then return err('prepare') end
 end
 local function lock(path)
  local f=nx.open(path,'a','600')
